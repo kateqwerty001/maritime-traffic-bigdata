@@ -1,3 +1,12 @@
-# VS Code
+# Environment variables (DO NOT commit secrets/passwords)
+.env
+
+# Docker volumes and local runtime data
+data/
+logs/
+*.log
+
+# IDE and Editor settings (VS Code)
 .vscode/
 .DS_Store
+Thumbs.db
