@@ -59,6 +59,8 @@ services:
       - nifi-flowfile:/opt/nifi/nifi-current/flowfile_repository
       - nifi-content:/opt/nifi/nifi-current/content_repository
       - nifi-provenance:/opt/nifi/nifi-current/provenance_repository
+      - nifi-marine-cache:/opt/nifi/marine-cache
+      - nifi-marine-errors:/opt/nifi/marine-errors
     depends_on:
       kafka:
         condition: service_healthy
@@ -72,6 +74,8 @@ volumes:
   nifi-flowfile:
   nifi-content:
   nifi-provenance:
+  nifi-marine-cache:
+  nifi-marine-errors:
 
 networks:
   bigdata:
