@@ -62,6 +62,8 @@ services:
       - nifi-provenance:/opt/nifi/nifi-current/provenance_repository
       - nifi-marine-cache:/opt/nifi/marine-cache
       - nifi-marine-errors:/opt/nifi/marine-errors
+      - ./nifi/grid_generator/la_manche_stations_100.json:/opt/nifi/grid_generator/la_manche_stations_100.json:ro
+      - ./nifi/grid_generator/la_manche_stations_1000.json:/opt/nifi/grid_generator/la_manche_stations_1000.json:ro
     depends_on:
       kafka:
         condition: service_healthy

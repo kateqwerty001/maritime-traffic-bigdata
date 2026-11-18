@@ -1,0 +1,1705 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0001",
+        "latitude": 48.5,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          48.5
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0002",
+        "latitude": 48.758982,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0003",
+        "latitude": 48.758982,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0004",
+        "latitude": 48.758982,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0005",
+        "latitude": 48.758982,
+        "longitude": -3.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.8,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0006",
+        "latitude": 48.758982,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0007",
+        "latitude": 48.758982,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0008",
+        "latitude": 48.758982,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          48.758982
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0009",
+        "latitude": 49.017964,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0010",
+        "latitude": 49.017964,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0011",
+        "latitude": 49.017964,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0012",
+        "latitude": 49.017964,
+        "longitude": -3.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.8,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0013",
+        "latitude": 49.017964,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0014",
+        "latitude": 49.017964,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0015",
+        "latitude": 49.017964,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0016",
+        "latitude": 49.017964,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0017",
+        "latitude": 49.017964,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          49.017964
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0018",
+        "latitude": 49.276946,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0019",
+        "latitude": 49.276946,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0020",
+        "latitude": 49.276946,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0021",
+        "latitude": 49.276946,
+        "longitude": -3.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.8,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0022",
+        "latitude": 49.276946,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0023",
+        "latitude": 49.276946,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0024",
+        "latitude": 49.276946,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0025",
+        "latitude": 49.276946,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0026",
+        "latitude": 49.276946,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          49.276946
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0027",
+        "latitude": 49.535928,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0028",
+        "latitude": 49.535928,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0029",
+        "latitude": 49.535928,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0030",
+        "latitude": 49.535928,
+        "longitude": -3.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.8,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0031",
+        "latitude": 49.535928,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0032",
+        "latitude": 49.535928,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0033",
+        "latitude": 49.535928,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0034",
+        "latitude": 49.535928,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0035",
+        "latitude": 49.535928,
+        "longitude": -1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.0,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0036",
+        "latitude": 49.535928,
+        "longitude": -0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.6,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0037",
+        "latitude": 49.535928,
+        "longitude": -0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.2,
+          49.535928
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0038",
+        "latitude": 49.79491,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0039",
+        "latitude": 49.79491,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0040",
+        "latitude": 49.79491,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0041",
+        "latitude": 49.79491,
+        "longitude": -3.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.8,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0042",
+        "latitude": 49.79491,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0043",
+        "latitude": 49.79491,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0044",
+        "latitude": 49.79491,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0045",
+        "latitude": 49.79491,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0046",
+        "latitude": 49.79491,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0047",
+        "latitude": 49.79491,
+        "longitude": -1.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.4,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0048",
+        "latitude": 49.79491,
+        "longitude": -1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.0,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0049",
+        "latitude": 49.79491,
+        "longitude": -0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.6,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0050",
+        "latitude": 49.79491,
+        "longitude": -0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.2,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0051",
+        "latitude": 49.79491,
+        "longitude": 0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.2,
+          49.79491
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0052",
+        "latitude": 50.053892,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0053",
+        "latitude": 50.053892,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0054",
+        "latitude": 50.053892,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0055",
+        "latitude": 50.053892,
+        "longitude": -3.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.8,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0056",
+        "latitude": 50.053892,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0057",
+        "latitude": 50.053892,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0058",
+        "latitude": 50.053892,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0059",
+        "latitude": 50.053892,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0060",
+        "latitude": 50.053892,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0061",
+        "latitude": 50.053892,
+        "longitude": -1.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.4,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0062",
+        "latitude": 50.053892,
+        "longitude": -1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.0,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0063",
+        "latitude": 50.053892,
+        "longitude": -0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.6,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0064",
+        "latitude": 50.053892,
+        "longitude": -0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.2,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0065",
+        "latitude": 50.053892,
+        "longitude": 0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.2,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0066",
+        "latitude": 50.053892,
+        "longitude": 0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.6,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0067",
+        "latitude": 50.053892,
+        "longitude": 1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          1.0,
+          50.053892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0068",
+        "latitude": 50.312874,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0069",
+        "latitude": 50.312874,
+        "longitude": -4.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.2,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0070",
+        "latitude": 50.312874,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0071",
+        "latitude": 50.312874,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0072",
+        "latitude": 50.312874,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0073",
+        "latitude": 50.312874,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0074",
+        "latitude": 50.312874,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0075",
+        "latitude": 50.312874,
+        "longitude": -1.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.4,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0076",
+        "latitude": 50.312874,
+        "longitude": -1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.0,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0077",
+        "latitude": 50.312874,
+        "longitude": -0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.6,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0078",
+        "latitude": 50.312874,
+        "longitude": -0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.2,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0079",
+        "latitude": 50.312874,
+        "longitude": 0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.2,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0080",
+        "latitude": 50.312874,
+        "longitude": 0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.6,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0081",
+        "latitude": 50.312874,
+        "longitude": 1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          1.0,
+          50.312874
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0082",
+        "latitude": 50.571856,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0083",
+        "latitude": 50.571856,
+        "longitude": -3.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.4,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0084",
+        "latitude": 50.571856,
+        "longitude": -3.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -3.0,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0085",
+        "latitude": 50.571856,
+        "longitude": -2.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.6,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0086",
+        "latitude": 50.571856,
+        "longitude": -2.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.2,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0087",
+        "latitude": 50.571856,
+        "longitude": -1.8,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.8,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0088",
+        "latitude": 50.571856,
+        "longitude": -1.4,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.4,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0089",
+        "latitude": 50.571856,
+        "longitude": -1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.0,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0090",
+        "latitude": 50.571856,
+        "longitude": -0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.6,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0091",
+        "latitude": 50.571856,
+        "longitude": -0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.2,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0092",
+        "latitude": 50.571856,
+        "longitude": 0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.2,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0093",
+        "latitude": 50.571856,
+        "longitude": 0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.6,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0094",
+        "latitude": 50.571856,
+        "longitude": 1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          1.0,
+          50.571856
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0095",
+        "latitude": 50.830838,
+        "longitude": -5.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -5.0,
+          50.830838
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0096",
+        "latitude": 50.830838,
+        "longitude": -4.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -4.6,
+          50.830838
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0097",
+        "latitude": 50.830838,
+        "longitude": -1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -1.0,
+          50.830838
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0098",
+        "latitude": 50.830838,
+        "longitude": -0.2,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -0.2,
+          50.830838
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0099",
+        "latitude": 50.830838,
+        "longitude": 0.6,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.6,
+          50.830838
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "marine_0100",
+        "latitude": 50.830838,
+        "longitude": 1.0,
+        "marker-color": "#0077be",
+        "marker-size": "small"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          1.0,
+          50.830838
+        ]
+      }
+    }
+  ]
+}
