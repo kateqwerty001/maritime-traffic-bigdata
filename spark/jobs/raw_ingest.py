@@ -57,6 +57,20 @@ SCHEMAS = {
         StructField("EtaHour", IntegerType(), True),
         StructField("EtaMinute", IntegerType(), True),
     ]),
+    "meteoalarm_hazards": StructType([
+        StructField("alert_id", StringType(), True),
+        StructField("alert_updated", StringType(), True),
+        StructField("cap_link", StringType(), True),
+        StructField("cap_status", StringType(), True),
+        StructField("cap_msg_type", StringType(), True),
+        StructField("cap_event", StringType(), True),
+        StructField("cap_severity", StringType(), True),
+        StructField("cap_onset", StringType(), True),
+        StructField("cap_expires", StringType(), True),
+        StructField("cap_area_desc", StringType(), True),
+        StructField("cap_geocode", StringType(), True),
+        StructField("cap_polygon", StringType(), True),
+    ]),
 }
 
 # We have for now selected a small territory of interest, so we can keep the data in a single partition, even though the created kafka topic have partitions to 4, 5 for ships and weather data accordingly.
@@ -65,6 +79,7 @@ TOPIC_CONFIG = {
     "marine_weather":       {"trigger": "30 minutes", "partition_by": ["dt", "hour"], "files_per_batch": 1, "max_offsets": 500000},
     "ais_vessel_static":    {"trigger": "30 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
     "nasa_hazards":         {"trigger": "60 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
+    "meteoalarm_hazards":   {"trigger": "60 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
 }
 
 HDFS = "hdfs://namenode:9000"

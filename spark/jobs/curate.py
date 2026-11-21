@@ -172,6 +172,26 @@ def curate_hazards_geometry(df):
         *LINEAGE, "dt",
     )
 
+def curate_meteoalarm(df):
+    event_lower = F.lower(F.col("cap_event"))
+    return df.select(
+        clean_str("alert_id").alias("alert_id"),
+        F.to_timestamp(F.col("alert_updated")).alias("alert_updated"),
+        clean_str("cap_link").alias("cap_link"),
+        clean_str("cap_status").alias("cap_status"),
+        clean_str("cap_msg_type").alias("cap_msg_type"),
+        clean_str("cap_event").alias("cap_event"),
+        clean_str("cap_severity").alias("cap_severity"),
+        F.to_timestamp(F.col("cap_onset")).alias("cap_onset"),
+        F.to_timestamp(F.col("cap_expires")).alias("cap_expires"),
+        clean_str("cap_area_desc").alias("cap_area_desc"),
+        clean_str("cap_geocode").alias("cap_geocode"),
+        clean_str("cap_polygon").alias("cap_polygon"),
+        F.regexp_extract(F.col("cap_link"), r"feeds-([^/]+)/", 1).alias("country_feed"),
+        (clean_str("cap_polygon").isNotNull()).alias("has_polygon"),
+        event_lower.rlike(r"wind|coastal|flood|rain|storm|fog|wave|gale").alias("is_marine_relevant"),
+        *LINEAGE, "dt",
+    )
 
 # ---------- business enrichment  ----------
 MARINE_CATEGORIES = ["severeStorms", "seaLakeIce", "earthquakes", "volcanoes", "floods"]
@@ -241,6 +261,7 @@ STREAMS = [
     ("marine_weather", "weather", curate_weather),
     ("nasa_hazards", "hazards_events", curate_hazards_events),
     ("nasa_hazards", "hazards_geometry", curate_hazards_geometry),
+    ("meteoalarm_hazards", "meteoalarm_events", curate_meteoalarm),
 ]
 TABLES = [s[1] for s in STREAMS]
 CKPT = f"{HDFS}/checkpoints/curate"
