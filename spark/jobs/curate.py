@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
-    ArrayType, DoubleType, StringType, StructField, StructType,
+    DoubleType, StringType, StructField, StructType,  # ArrayType (NASA only)
 )
 from pyspark.sql.utils import AnalysisException
 
@@ -108,69 +108,69 @@ def curate_weather(df):
     )
 
 
-EVENT_SCHEMA = StructType([
-    StructField("id", StringType()),
-    StructField("title", StringType()),
-    StructField("description", StringType()),
-    StructField("link", StringType()),
-    StructField("closed", StringType()),
-    StructField("categories", ArrayType(StructType([
-        StructField("id", StringType()), StructField("title", StringType())]))),
-    StructField("sources", ArrayType(StructType([
-        StructField("id", StringType()), StructField("url", StringType())]))),
-    StructField("geometry", ArrayType(StructType([
-        StructField("magnitudeValue", DoubleType()),
-        StructField("magnitudeUnit", StringType()),
-        StructField("date", StringType()),
-        StructField("type", StringType()),
-        StructField("coordinates", StringType()),   # Point -> [lon,lat]; Polygon -> nested; kept as JSON text
-    ]))),
-])
+# EVENT_SCHEMA = StructType([
+#     StructField("id", StringType()),
+#     StructField("title", StringType()),
+#     StructField("description", StringType()),
+#     StructField("link", StringType()),
+#     StructField("closed", StringType()),
+#     StructField("categories", ArrayType(StructType([
+#         StructField("id", StringType()), StructField("title", StringType())]))),
+#     StructField("sources", ArrayType(StructType([
+#         StructField("id", StringType()), StructField("url", StringType())]))),
+#     StructField("geometry", ArrayType(StructType([
+#         StructField("magnitudeValue", DoubleType()),
+#         StructField("magnitudeUnit", StringType()),
+#         StructField("date", StringType()),
+#         StructField("type", StringType()),
+#         StructField("coordinates", StringType()),   # Point -> [lon,lat]; Polygon -> nested; kept as JSON text
+#     ]))),
+# ])
 
 
-def parse_events(df):
-    return df.withColumn("e", F.from_json(F.col("value_json"), EVENT_SCHEMA))
+# def parse_events(df):
+#     return df.withColumn("e", F.from_json(F.col("value_json"), EVENT_SCHEMA))
 
 
-def curate_hazards_events(df):
-    p = parse_events(df)
-    return p.select(
-        F.col("event_id"),
-        clean_str("e.title").alias("title"),
-        F.col("e.description").alias("description"),
-        F.col("e.link").alias("link"),
-        F.to_timestamp(F.col("e.closed")).alias("closed"),                 # NULL = active
-        F.col("e.categories")[0]["id"].alias("category_id"),
-        F.col("e.categories")[0]["title"].alias("category_title"),
-        F.col("e.sources")[0]["id"].alias("source_id"),
-        F.col("e.sources")[0]["url"].alias("source_url"),
-        F.size("e.geometry").alias("geometry_count"),
-        F.col("e.closed").isNull().alias("is_active"),
-        marine_relevant(F.col("e.categories")).alias("is_marine_relevant"),
-        *LINEAGE, "dt",
-    )
+# def curate_hazards_events(df):
+#     p = parse_events(df)
+#     return p.select(
+#         F.col("event_id"),
+#         clean_str("e.title").alias("title"),
+#         F.col("e.description").alias("description"),
+#         F.col("e.link").alias("link"),
+#         F.to_timestamp(F.col("e.closed")).alias("closed"),                 # NULL = active
+#         F.col("e.categories")[0]["id"].alias("category_id"),
+#         F.col("e.categories")[0]["title"].alias("category_title"),
+#         F.col("e.sources")[0]["id"].alias("source_id"),
+#         F.col("e.sources")[0]["url"].alias("source_url"),
+#         F.size("e.geometry").alias("geometry_count"),
+#         F.col("e.closed").isNull().alias("is_active"),
+#         marine_relevant(F.col("e.categories")).alias("is_marine_relevant"),
+#         *LINEAGE, "dt",
+#     )
 
 
-def curate_hazards_geometry(df):
-    p = parse_events(df).select(
-        "event_id", F.col("e.closed").isNull().alias("is_active"),
-        F.col("e.categories")[0]["id"].alias("category_id"),
-        marine_relevant(F.col("e.categories")).alias("is_marine_relevant"),
-        "e.geometry", *LINEAGE, "dt")
-    x = p.select("event_id", "is_active", "category_id", "is_marine_relevant",
-                 F.posexplode("geometry").alias("obs_index", "g"), *LINEAGE, "dt")
-    is_point = F.col("g.type") == "Point"
-    return x.select(
-        "event_id", "obs_index", "category_id", "is_active", "is_marine_relevant",
-        F.to_timestamp(F.col("g.date")).alias("obs_time"),
-        F.col("g.type").alias("geom_type"),
-        F.round(F.when(is_point, F.get_json_object("g.coordinates", "$[0]").cast("double")), 6).alias("lon"),
-        F.round(F.when(is_point, F.get_json_object("g.coordinates", "$[1]").cast("double")), 6).alias("lat"),
-        F.col("g.coordinates").alias("coordinates_json"),
-        F.col("g.magnitudeValue").alias("magnitude_value"),
-        F.col("g.magnitudeUnit").alias("magnitude_unit"),
-        *LINEAGE, "dt",
-    )
+# def curate_hazards_geometry(df):
+#     p = parse_events(df).select(
+#         "event_id", F.col("e.closed").isNull().alias("is_active"),
+#         F.col("e.categories")[0]["id"].alias("category_id"),
+#         marine_relevant(F.col("e.categories")).alias("is_marine_relevant"),
+#         "e.geometry", *LINEAGE, "dt")
+#     x = p.select("event_id", "is_active", "category_id", "is_marine_relevant",
+#                  F.posexplode("geometry").alias("obs_index", "g"), *LINEAGE, "dt")
+#     is_point = F.col("g.type") == "Point"
+#     return x.select(
+#         "event_id", "obs_index", "category_id", "is_active", "is_marine_relevant",
+#         F.to_timestamp(F.col("g.date")).alias("obs_time"),
+#         F.col("g.type").alias("geom_type"),
+#         F.round(F.when(is_point, F.get_json_object("g.coordinates", "$[0]").cast("double")), 6).alias("lon"),
+#         F.round(F.when(is_point, F.get_json_object("g.coordinates", "$[1]").cast("double")), 6).alias("lat"),
+#         F.col("g.coordinates").alias("coordinates_json"),
+#         F.col("g.magnitudeValue").alias("magnitude_value"),
+#         F.col("g.magnitudeUnit").alias("magnitude_unit"),
+#         *LINEAGE, "dt",
+#     )
 
 def curate_meteoalarm(df):
     event_lower = F.lower(F.col("cap_event"))
@@ -194,12 +194,12 @@ def curate_meteoalarm(df):
     )
 
 # ---------- business enrichment  ----------
-MARINE_CATEGORIES = ["severeStorms", "seaLakeIce", "earthquakes", "volcanoes", "floods"]
+# MARINE_CATEGORIES = ["severeStorms", "seaLakeIce", "earthquakes", "volcanoes", "floods"]
 
 
-def marine_relevant(categories):
-    """True if ANY of the event's categories is relevant for navigation."""
-    return F.coalesce(F.exists(categories, lambda c: c["id"].isin(MARINE_CATEGORIES)), F.lit(False))
+# def marine_relevant(categories):
+#     """True if ANY of the event's categories is relevant for navigation."""
+#     return F.coalesce(F.exists(categories, lambda c: c["id"].isin(MARINE_CATEGORIES)), F.lit(False))
 
 
 def is_vessel(mmsi):
@@ -259,8 +259,8 @@ STREAMS = [
     ("ais_vessel_positions", "positions", curate_positions),
     ("ais_vessel_static", "static", curate_static),
     ("marine_weather", "weather", curate_weather),
-    ("nasa_hazards", "hazards_events", curate_hazards_events),
-    ("nasa_hazards", "hazards_geometry", curate_hazards_geometry),
+    # ("nasa_hazards", "hazards_events", curate_hazards_events),
+    # ("nasa_hazards", "hazards_geometry", curate_hazards_geometry),
     ("meteoalarm_hazards", "meteoalarm_events", curate_meteoalarm),
 ]
 TABLES = [s[1] for s in STREAMS]

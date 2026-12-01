@@ -78,7 +78,7 @@ TOPIC_CONFIG = {
     "ais_vessel_positions": {"trigger": "30 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
     "marine_weather":       {"trigger": "30 minutes", "partition_by": ["dt", "hour"], "files_per_batch": 1, "max_offsets": 500000},
     "ais_vessel_static":    {"trigger": "30 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
-    "nasa_hazards":         {"trigger": "60 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
+    # "nasa_hazards":         {"trigger": "60 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
     "meteoalarm_hazards":   {"trigger": "60 minutes", "partition_by": ["dt"],         "files_per_batch": 1, "max_offsets": 500000},
 }
 
@@ -106,16 +106,17 @@ def build_query(spark, topic, mode, trigger_override):
         F.col("value").cast("string").alias("value_json"),
     )
 
-    if topic == "nasa_hazards":
-        parsed = base.select(
-            F.coalesce(F.col("kafka_key"), F.get_json_object(F.col("value_json"), "$.id")).alias("event_id"),
-            "value_json", "kafka_key", "kafka_partition", "kafka_offset", "kafka_ts",
-        )
-    else:
-        parsed = (
-            base.withColumn("data", F.from_json(F.col("value_json"), SCHEMAS[topic]))
-            .select("data.*", "value_json", "kafka_key", "kafka_partition", "kafka_offset", "kafka_ts")
-        )
+    # NASA hazards removed from the pipeline
+    # if topic == "nasa_hazards":
+    #     parsed = base.select(
+    #         F.coalesce(F.col("kafka_key"), F.get_json_object(F.col("value_json"), "$.id")).alias("event_id"),
+    #         "value_json", "kafka_key", "kafka_partition", "kafka_offset", "kafka_ts",
+    #     )
+    # else:
+    parsed = (
+        base.withColumn("data", F.from_json(F.col("value_json"), SCHEMAS[topic]))
+        .select("data.*", "value_json", "kafka_key", "kafka_partition", "kafka_offset", "kafka_ts")
+    )
 
     final = (
         parsed
