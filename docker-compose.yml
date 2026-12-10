@@ -157,8 +157,11 @@ services:
     command: ["tail", "-f", "/dev/null"]
     ports:
       - "4040-4045:4040-4045"
+      - "8888:8888"
     volumes:
+      - ./data/geo:/data/geo:ro
       - ./spark:/opt/spark-jobs
+      - ./notebooks:/opt/notebooks
       - spark-ivy:/tmp/.ivy2
     depends_on:
       kafka:

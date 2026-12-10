@@ -1,0 +1,234 @@
+I'm building a Spark batch job that enriches AIS vessel positions with weather alerts.
+
+My data:
+- AIS positions
+- 1,000 fixed weather stations over the English Channel
+- Meteoalarm alerts (UK and France): alert_id, alert_updated, cap_onset, cap_expires, cap_event, cap_severity, cap_area_desc, plus two different spatial formats: cap_polygon (a string of "lat,lon lat,lon ..." pairs, used for UK) and cap_geocode (a region code, used for France, with no coordinates).
+
+for each vessel position, a feature "distance to the nearest active alert area" (plus alert counts and severity), to be used later for EDA and ML.
+
+What is the best way to approach this, so that it is correct? Tell me what additional data I need to find to make it work.
+
+Approach
+
+Compute the geometry once, outside the AIS rows, and let Spark do only cheap joins.
+
+Turn every alert into one geometry. For UK alerts, parse cap_polygon into a polygon (note the lat,lon order, while shapely wants lon,lat). For French alerts, look up the cap_geocode code in a table of region boundaries and use that region's geometry (union them if there are several codes).
+Pre-compute a small distance table once. Since every vessel is already matched to its nearest station, compute station_id × alert → distance_km on the driver (1,000 stations × a few hundred alerts is tiny). A vessel then inherits the distance of its station. The error is at most the station spacing, roughly 10 km, which is acceptable for this feature.
+Join in Spark by time and station. First filter alerts by time, which is a small broadcast table, and then attach the distance by (alert, station_id). Aggregate back per position: number of active alerts, max severity, minimum distance, hours to onset for announced alerts, and an explicit alert_status of none, upcoming or active.
+Why this way
+Correctness of distance: do it in one metric CRS (e.g. EPSG:3035), not in degrees. Degrees of longitude shrink with latitude, so distances in degrees are distorted.
+Distance, not containment: both the UK and the French (departmental) alerts describe land areas. A ship at sea will almost never be inside one, so "inside the polygon" would be nearly always false. The distance to the area is the informative feature.
+Time validity: an alert should count only when alert_updated <= t (it was already known) and cap_onset <= t < cap_expires. Updates and cancellations of the same alert_id should end the earlier version, otherwise you leak or double-count alerts.
+Explicit "none": most positions will have no alert at all, so a NULL distance would be ambiguous. A status column and counts of 0 make it clear.
+Performance: no geometry work per AIS row, and the number of alerts, not vessels, drives the cost.
+Additional data I need you to find
+Region boundaries for the French codes: NUTS3 polygons from Eurostat GISCO (NUTS 2024, GeoJSON, 20M or 10M resolution, preferably EPSG:3035). Please send me the link and the file name.
+Confirmation that your French cap_geocode values are NUTS3 codes. Please send the list of distinct values, e.g. FRD11, FRH01. If they are Météo-France department codes instead (e.g. 14, 50), I need a different lookup.
+The UK records that have a geocode but no polygon. Please send the distinct cap_geocode and cap_area_desc values for those rows. NUTS 2024 no longer contains the UK, so for those I may need either an older NUTS edition (2016 still has the UK) or a Meteoalarm area-code table. If there are only a few, we can also just report them as "no geometry".
+
+Once you send the link and these samples, I'll return the alert part of the script.
+
+I found the data you asked for: NUTS regions as GeoJSON from Eurostat GISCO, file NUTS_RG_20M_2024_3035.geojson (link: https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics).
+
+Return the part of the PySpark script that handles the alerts:
+1. one-off Python step that computes the distance in km from each station to each alert geometry (polygon for UK, NUTS3 regions for France),
+2. Spark logic that joins alerts to positions by time (alert_updated <= t, cap_onset <= t < cap_expires, optional hours_to_onset) and by station_id, and mark "no active alert" instead of leaving only NULLs.
+
+Keep it readable and ready to paste into enrich.py
+
+Here is the alert part of enrich.py. It is self-contained: it needs the imports and constants listed at the top, which are already in the script. Two assumptions I'm making because I haven't seen the sample values yet: French cap_geocode values are NUTS3 codes (5 characters, e.g. FRD11), and UK rows that have only a geocode will not be found in NUTS 2024, since it no longer contains the UK. The script prints how many alert versions end up without geometry, so you can check this on the first run.
+
+python
+import re
+from pyspark.sql import Window as W
+from pyspark.sql import functions as F
+from pyspark.sql.utils import AnalysisException
+
+METRIC_CRS = "EPSG:3035"   # ETRS89-LAEA: distances in metres
+ENR = "hdfs://namenode:9000/datalake/enriched"
+CUR = "hdfs://namenode:9000/datalake/curated"
+
+
+def read_or_none(spark, table):
+    try:
+        return spark.read.parquet(f"{CUR}/{table}")
+    except AnalysisException:
+        print(f"[skip] curated/{table} does not exist")
+        return None
+
+
+# ------------------------------------------------------------------
+# 1) Alert versions with a validity window
+# ------------------------------------------------------------------
+def build_alert_versions(spark):
+    """One row per alert version. A version is valid from alert_updated until
+    min(cap_expires, alert_updated of the next version of the same alert_id).
+    A Cancel message produces an empty window (never active)."""
+    a = read_or_none(spark, "meteoalarm_events")
+    if a is None:
+        return None
+    far = F.lit("2999-01-01 00:00:00").cast("timestamp")
+    sev = F.lower(F.col("cap_severity"))
+    a = (a.filter(F.col("alert_id").isNotNull() & F.col("alert_updated").isNotNull())
+          .withColumn("alert_key", F.sha1(F.concat_ws("|", F.col("alert_id"),
+                                                      F.col("alert_updated").cast("string"))))
+          .dropDuplicates(["alert_key"])
+          .withColumn("next_upd", F.lead("alert_updated").over(
+              W.partitionBy("alert_id").orderBy("alert_updated"))))
+    return a.select(
+        "alert_key", "alert_id", "cap_event", "cap_polygon", "cap_geocode", "cap_area_desc",
+        F.col("alert_updated").alias("valid_from"),
+        F.coalesce("cap_onset", "alert_updated").alias("cap_onset"),
+        F.when(F.lower(F.col("cap_msg_type")).rlike("cancel"), F.col("alert_updated"))
+         .otherwise(F.coalesce(F.least(F.col("cap_expires"), F.col("next_upd")), far))
+         .alias("valid_to"),
+        F.when(sev == "extreme", 4).when(sev == "severe", 3)
+         .when(sev == "moderate", 2).when(sev == "minor", 1).otherwise(0).alias("severity_rank"),
+    )
+
+
+# ------------------------------------------------------------------
+# 2) One-off Python step (driver): station -> alert distance in km
+# ------------------------------------------------------------------
+def station_alert_distances(spark, av, stations, nuts_path):
+    """Distance [km] from every station to every alert geometry (0 = station inside).
+    UK: polygon parsed from cap_polygon ("lat,lon lat,lon ...").
+    France: union of NUTS3 regions found via cap_geocode.
+    Everything is projected to one metric CRS before measuring."""
+    import geopandas as gpd
+    import pandas as pd
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+
+    st = stations.toPandas()                       # station_id, s_lat, s_lon (1000 rows)
+    pts = gpd.GeoSeries(gpd.points_from_xy(st["s_lon"], st["s_lat"]),
+                        crs="EPSG:4326").to_crs(METRIC_CRS)
+
+    nuts = gpd.read_file(nuts_path)
+    if nuts.crs is None:
+        nuts = nuts.set_crs("EPSG:3035")
+    nuts = nuts[nuts["NUTS_ID"].str.len() == 5].to_crs(METRIC_CRS)     # NUTS3 only
+    nuts_geom = dict(zip(nuts["NUTS_ID"], nuts.geometry))
+
+    def parse_polygon(s):                          # "lat,lon lat,lon ..." -> shapely (lon, lat)
+        try:
+            ring = []
+            for p in (s or "").split():
+                lat, lon = map(float, p.split(","))
+                ring.append((lon, lat))
+            if len(ring) < 3:
+                return None
+            return (gpd.GeoSeries([Polygon(ring).buffer(0)], crs="EPSG:4326")
+                       .to_crs(METRIC_CRS).iloc[0])
+        except ValueError:
+            return None
+
+    def parse_geocode(s):                          # e.g. "FRD11"
+        geoms = [nuts_geom[c] for c in set(re.findall(r"[A-Z]{2}[A-Z0-9]{3}", s or ""))
+                 if c in nuts_geom]
+        return unary_union(geoms) if geoms else None
+
+    rows, unresolved = [], set()
+    for r in (av.select("alert_key", "cap_polygon", "cap_geocode", "cap_area_desc")
+                .toPandas().itertuples()):
+        g = parse_polygon(r.cap_polygon)
+        if g is None:
+            g = parse_geocode(r.cap_geocode)
+        if g is None:
+            unresolved.add(f"{r.cap_area_desc} | {r.cap_geocode}")
+            continue
+        rows.append(pd.DataFrame({"alert_key": r.alert_key,
+                                  "station_id": st["station_id"],
+                                  "dist_km": pts.distance(g).to_numpy() / 1000.0}))
+
+    print(f"[alerts] versions with geometry: {len(rows)}, "
+          f"without geometry: {len(unresolved)} distinct descriptions")
+    for u in sorted(unresolved)[:10]:
+        print("   no geometry:", u)
+    if not rows:
+        return None
+    return spark.createDataFrame(pd.concat(rows, ignore_index=True))
+
+
+# ------------------------------------------------------------------
+# 3) Spark: join by time, then by station_id; explicit "none" status
+# ------------------------------------------------------------------
+def attach_alerts(spark, core, stations, nuts_path, upcoming_h=24):
+    """`core` must contain: MMSI, time_utc, st_ok (station_id of the nearest
+    station within range, NULL otherwise)."""
+    av = build_alert_versions(spark)
+    agg = None
+    if av is not None and av.limit(1).count() > 0:
+        av.write.mode("overwrite").parquet(f"{ENR}/_dims/alert_versions")
+        sad = station_alert_distances(spark, av, stations, nuts_path) if nuts_path else None
+        if sad is not None:
+            sad.write.mode("overwrite").parquet(f"{ENR}/_dims/station_alert_dist")
+
+        keys = core.select("MMSI", "time_utc", F.col("st_ok").alias("station_id"))
+        av_t = av.select("alert_key", "cap_event", "valid_from", "cap_onset",
+                         "valid_to", "severity_rank")
+
+        # (a) time: alert known (alert_updated <= t), not expired / superseded,
+        #     and active (cap_onset <= t) or announced within `upcoming_h` hours
+        j = keys.join(
+            F.broadcast(av_t),
+            (F.col("time_utc") >= F.col("valid_from")) & (F.col("time_utc") < F.col("valid_to"))
+            & (F.col("cap_onset").cast("long") <= F.col("time_utc").cast("long") + upcoming_h * 3600))
+
+        # (b) space: precomputed station -> alert distance
+        j = (j.join(sad, ["alert_key", "station_id"], "left") if sad is not None
+             else j.withColumn("dist_km", F.lit(None).cast("double")))
+
+        active = F.col("cap_onset") <= F.col("time_utc")
+        agg = j.groupBy("MMSI", "time_utc").agg(
+            F.sum(F.when(active, 1).otherwise(0)).alias("n_active_alerts"),
+            F.sum(F.when(~active, 1).otherwise(0)).alias("n_upcoming_alerts"),
+            F.max(F.when(active, F.col("severity_rank"))).alias("max_active_severity"),
+            F.min(F.when(active, F.col("dist_km"))).alias("dist_to_active_alert_km"),
+            F.min(F.when(~active, (F.col("cap_onset").cast("long")
+                                   - F.col("time_utc").cast("long")) / 3600.0))
+             .alias("hours_to_onset"),
+            F.concat_ws(",", F.sort_array(F.collect_set(F.when(active, F.col("cap_event")))))
+             .alias("active_alert_events"))
+
+    if agg is not None:
+        out = core.join(agg, ["MMSI", "time_utc"], "left")
+    else:                                          # no alerts at all: same columns
+        out = (core.withColumn("n_active_alerts", F.lit(0))
+                   .withColumn("n_upcoming_alerts", F.lit(0))
+                   .withColumn("max_active_severity", F.lit(0))
+                   .withColumn("dist_to_active_alert_km", F.lit(None))
+                   .withColumn("hours_to_onset", F.lit(None))
+                   .withColumn("active_alert_events", F.lit(None)))
+
+    # explicit "no alert": counts are 0 and alert_status says so
+    out = (out.fillna({"n_active_alerts": 0, "n_upcoming_alerts": 0, "max_active_severity": 0})
+              .withColumn("active_alert_events",
+                          F.when(F.length("active_alert_events") > 0, F.col("active_alert_events")))
+              .withColumn("has_active_alert", F.col("n_active_alerts") > 0)
+              .withColumn("alert_status",
+                          F.when(F.col("n_active_alerts") > 0, "active")
+                           .when(F.col("n_upcoming_alerts") > 0, "upcoming")
+                           .otherwise("none")))
+    for c, t in {"n_active_alerts": "int", "n_upcoming_alerts": "int",
+                 "max_active_severity": "int", "dist_to_active_alert_km": "double",
+                 "hours_to_onset": "double", "active_alert_events": "string"}.items():
+        out = out.withColumn(c, F.col(c).cast(t))  # stable types across runs
+    return out
+
+How it plugs into the job:
+
+python
+core = attach_nearest_station(pos, stations, max_km=15)   # adds station_id, st_ok, minute, ...
+core = core.join(weather, ["st_ok", "minute"], "left")
+out  = attach_alerts(spark, core, stations, "/data/geo/NUTS_RG_20M_2024_3035.geojson", upcoming_h=24)
+
+A few details worth knowing, also for your documentation:
+
+CRS: all geometries go to EPSG:3035 before any distance is measured, so the result is in metres and consistent for UK and French alerts. The NUTS file is already in 3035, and the UK polygons are converted from EPSG:4326.
+Where the geometry work happens: only on the driver, once per run, for about 1,000 stations × the number of alert versions. Spark never touches geometries, it only joins the resulting small table.
+Join order: the time filter runs first against a broadcast table of alerts, and the distance is attached afterwards by (alert_key, station_id). Joining by station_id first would multiply every position by every alert.
+"None" is explicit: a position with no alert gets alert_status = 'none', n_active_alerts = 0 and has_active_alert = false. dist_to_active_alert_km stays NULL only when there is no located active alert, which now unambiguously means "no alert".
+Required packages on the driver: geopandas shapely pyogrio. Without --nuts or without geopandas, the counts still work and the distance stays NULL.
+Still open: I have not seen the distinct cap_geocode values yet. If the French ones are not NUTS3 codes, or the UK geocode-only rows matter to you, the "no geometry" printout from the first run will show exactly what needs a different lookup.
