@@ -2,7 +2,6 @@
 .env
 
 # Docker volumes and local runtime data
-data/
 logs/
 *.log
 
