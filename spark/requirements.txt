@@ -5,3 +5,4 @@ fiona==1.8.22
 geopandas==0.12.2
 jupyter
 ipykernel
+pyspark

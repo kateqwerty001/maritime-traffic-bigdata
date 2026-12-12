@@ -1,5 +1,6 @@
 import argparse
 from datetime import datetime, timedelta, timezone
+from common.config import *
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
@@ -241,7 +242,7 @@ def curate_positions(df):
         p.withColumn("is_vessel", is_vessel(F.col("MMSI")))
         .withColumn("has_position", F.col("Longitude").isNotNull() & F.col("Latitude").isNotNull()
                     & ~((F.col("Longitude") == 0) & (F.col("Latitude") == 0)))
-        .withColumn("is_moving", F.col("Sog") > 0.5)
+        .withColumn("is_moving", F.col("Sog") > MOVING_KN)
     )
 
 

@@ -1,35 +1,20 @@
 import argparse
-import re
 
 from pyspark import StorageLevel
 from pyspark.sql import SparkSession, Window as W
 from pyspark.sql import functions as F
-from pyspark.sql.utils import AnalysisException
+try:
+    from pyspark.errors import AnalysisException
+except ImportError:                      # older PySpark
+    from pyspark.sql.utils import AnalysisException
 
-HDFS = "hdfs://namenode:9000"
-CUR = f"{HDFS}/datalake/curated"
-ENR = f"{HDFS}/datalake/enriched"
-
-METRIC_CRS = "EPSG:3035"   # ETRS89-LAEA
-CELL = 100                
-WX_COLS = ["wave_height", "wave_direction", "wave_period", "ocean_current_velocity",
-           "ocean_current_direction", "sea_surface_temperature", "sea_level_height_msl"]
-
-NUTS_LEGACY_MAP = {
-    "FR251": "FRD11",  # Calvados
-    "FR252": "FRD12",  # Manche
-    "FR522": "FRH02",  # Finistère
-}
+from common.config import (CUR, ENR, HDFS, MAX_STATION_KM, NUTS_PATH, RISK_HORIZONS_MIN,
+                           SHUFFLE_PARTITIONS, UPCOMING_HOURS, WX_COLS)
+from common.geo import attach_nearest_station, station_alert_distances
+from common.risk import add_projection, add_risk_all
 
 
 # ---------------------------------------------------------------- helpers
-def hav_km(lat1, lon1, lat2, lon2):
-    a = (F.pow(F.sin(F.radians(lat2 - lat1) / 2), 2)
-         + F.cos(F.radians(lat1)) * F.cos(F.radians(lat2))
-         * F.pow(F.sin(F.radians(lon2 - lon1) / 2), 2))
-    return 2 * 6371.0088 * F.asin(F.sqrt(F.least(F.lit(1.0), a)))
-
-
 def read_or_none(spark, table):
     try:
         return spark.read.parquet(f"{CUR}/{table}")
@@ -42,7 +27,7 @@ def read_or_none(spark, table):
 def build_positions(spark, d_from, d_to):
     pos = (spark.read.parquet(f"{CUR}/positions")
            .filter(F.col("MMSI").isNotNull() & F.col("time_utc").isNotNull())
-           .withColumnRenamed("dt", "ingest_dt")             
+           .withColumnRenamed("dt", "ingest_dt")
            .withColumn("dt", F.to_date("time_utc")))
     if d_from:
         pos = pos.filter(F.col("dt") >= F.lit(d_from).cast("date"))
@@ -51,7 +36,7 @@ def build_positions(spark, d_from, d_to):
     return pos.dropDuplicates(["MMSI", "time_utc"])
 
 
-# ---------------------------------------------------------------- static 
+# ---------------------------------------------------------------- static
 def build_static_dim(spark):
     w = W.partitionBy("MMSI").orderBy(F.col("ingest_ts").desc_nulls_last())
     return (spark.read.parquet(f"{CUR}/static")
@@ -63,34 +48,13 @@ def build_static_dim(spark):
                     F.lit(True).alias("has_static")))
 
 
-# ---------------------------------------------------------------- station + weather
+# ---------------------------------------------------------------- stations + weather
 def build_stations(spark):
     return (spark.read.parquet(f"{CUR}/weather")
             .select("station_id", "latitude", "longitude")
             .filter(F.col("station_id").isNotNull())
             .groupBy("station_id")
             .agg(F.max("latitude").alias("s_lat"), F.max("longitude").alias("s_lon")))
-
-
-def attach_nearest_station(pos, stations, max_km):
-    p = (pos.withColumn("c_lat", F.round(F.col("Latitude") * CELL).cast("int"))
-            .withColumn("c_lon", F.round(F.col("Longitude") * CELL).cast("int")))
-    cells = (p.filter("has_position").select("c_lat", "c_lon").distinct()
-             .withColumn("lat", F.col("c_lat") / CELL)
-             .withColumn("lon", F.col("c_lon") / CELL))
-    nearest = (cells.crossJoin(F.broadcast(stations))
-               .withColumn("d", hav_km(F.col("lat"), F.col("lon"), F.col("s_lat"), F.col("s_lon")))
-               .groupBy("c_lat", "c_lon").agg(F.min(F.struct("d", "station_id")).alias("n"))
-               .select("c_lat", "c_lon", F.col("n.station_id").alias("station_id")))
-
-    return (p.join(F.broadcast(nearest), ["c_lat", "c_lon"], "left")
-             .join(F.broadcast(stations), "station_id", "left")
-             .withColumn("dist_to_station_km",
-                         F.round(hav_km(F.col("Latitude"), F.col("Longitude"),
-                                        F.col("s_lat"), F.col("s_lon")), 3))
-             .withColumn("st_ok", F.when(F.col("dist_to_station_km") <= max_km, F.col("station_id")))
-             .withColumn("minute", F.date_trunc("minute", "time_utc"))
-             .drop("c_lat", "c_lon", "s_lat", "s_lon"))
 
 
 def build_weather(spark, d_from, d_to):
@@ -106,6 +70,34 @@ def build_weather(spark, d_from, d_to):
     return (wx.dropDuplicates(["station_id", "minute"])
               .withColumnRenamed("station_id", "st_ok")
               .withColumn("has_weather", F.lit(True)))
+
+
+# ---------------------------------------------------------------- look-ahead (risk)
+def add_lookahead_stations(core, stations, max_km, horizons):
+    """For every horizon: projected position (dead reckoning) -> key of its nearest station, h{H}_st_ok.
+    All h{H}_* columns are temporary; add_risk_all drops them."""
+    for h in horizons:
+        core = add_projection(core, h)
+        core = attach_nearest_station(core, stations, max_km, lat=f"h{h}_lat", lon=f"h{h}_lon",
+                                      prefix=f"h{h}_",
+                                      valid=F.col("has_position") & F.col(f"h{h}_lat").isNotNull())
+    return core
+
+
+def needed_weather(wx, core, horizons):
+    """Keep only weather rows that some position (now or projected) will look up."""
+    keys = None
+    for c in ["st_ok"] + [f"h{h}_st_ok" for h in horizons]:
+        k = core.select(F.col(c).alias("st_ok"), "minute").filter(F.col("st_ok").isNotNull())
+        keys = k if keys is None else keys.unionByName(k)
+    return wx.join(keys.distinct(), ["st_ok", "minute"], "left_semi")
+
+
+def ahead_weather(wx, h):
+    return wx.select(F.col("st_ok").alias(f"h{h}_st_ok"), "minute",
+                     F.col("wave_height").alias(f"h{h}_wave_height"),
+                     F.col("wave_period").alias(f"h{h}_wave_period"),
+                     F.col("ocean_current_velocity").alias(f"h{h}_ocean_current_velocity"))
 
 
 # ---------------------------------------------------------------- alerts
@@ -133,81 +125,28 @@ def build_alert_versions(spark):
     )
 
 
-def station_alert_distances(spark, av, stations, nuts_path):
-    import geopandas as gpd
-    import pandas as pd
-    from shapely.geometry import Polygon
-    from shapely.ops import unary_union
-
-    st = stations.toPandas()
-    pts = gpd.GeoSeries(gpd.points_from_xy(st["s_lon"], st["s_lat"]),
-                        crs="EPSG:4326").to_crs(METRIC_CRS)
-
-    nuts = gpd.read_file(nuts_path)
-    if nuts.crs is None:
-        nuts = nuts.set_crs("EPSG:3035")
-    nuts = nuts[nuts["NUTS_ID"].str.len() == 5].to_crs(METRIC_CRS)
-    nuts_geom = dict(zip(nuts["NUTS_ID"], nuts.geometry))
-
-    def parse_polygon(s):                       # "lat,lon lat,lon ..." (UK)
-        try:
-            ring = []
-            for p in (s or "").split():
-                lat, lon = map(float, p.split(","))
-                ring.append((lon, lat))
-            if len(ring) < 3:
-                return None
-            return gpd.GeoSeries([Polygon(ring).buffer(0)], crs="EPSG:4326") \
-                      .to_crs(METRIC_CRS).iloc[0]
-        except ValueError:
-            return None
-
-    def parse_geocode(s):
-        codes = {NUTS_LEGACY_MAP.get(c, c)
-                for c in re.findall(r"[A-Z]{2}[A-Z0-9]{3}", s or "")}
-        geoms = [nuts_geom[c] for c in codes if c in nuts_geom]
-        return unary_union(geoms) if geoms else None
-
-    rows, unresolved = [], set()
-    for r in av.select("alert_key", "cap_polygon", "cap_geocode", "cap_area_desc") \
-               .toPandas().itertuples():
-        g = parse_polygon(r.cap_polygon)
-        if g is None:
-            g = parse_geocode(r.cap_geocode)
-        if g is None:
-            unresolved.add(f"{r.cap_area_desc} | {r.cap_geocode}")
-            continue
-        rows.append(pd.DataFrame({"alert_key": r.alert_key,
-                                  "station_id": st["station_id"],
-                                  "dist_km": pts.distance(g).to_numpy() / 1000.0}))
-
-    print(f"[alerts] versions with geometry: {len(rows)}, without geometry: "
-        f"{len({*unresolved})} unique descriptions")
-    for u in sorted(unresolved)[:10]:
-        print("   without geometry:", u)
-    if not rows:
-        return None
-    return spark.createDataFrame(pd.concat(rows, ignore_index=True))
+def _alerts_at(core, station_col, av_t, sad, upcoming_h):
+    """(MMSI, time_utc) x alert versions valid at that time, with distance from the station in `station_col`."""
+    keys = core.select("MMSI", "time_utc", F.col(station_col).alias("station_id"))
+    j = keys.join(
+        F.broadcast(av_t),
+        (F.col("time_utc") >= F.col("valid_from")) & (F.col("time_utc") < F.col("valid_to"))
+        & (F.col("cap_onset").cast("long") <= F.col("time_utc").cast("long") + upcoming_h * 3600))
+    return (j.join(sad, ["alert_key", "station_id"], "left") if sad is not None
+            else j.withColumn("dist_km", F.lit(None).cast("double")))
 
 
-def attach_alerts(spark, core, stations, nuts_path, upcoming_h):
+def attach_alerts(spark, core, stations, nuts_path, upcoming_h, horizons=()):
     av = build_alert_versions(spark)
-    agg = None
+    agg, aggs_h = None, []
     if av is not None and av.limit(1).count() > 0:
         av.write.mode("overwrite").parquet(f"{ENR}/_dims/alert_versions")
         sad = station_alert_distances(spark, av, stations, nuts_path) if nuts_path else None
         if sad is not None:
             sad.write.mode("overwrite").parquet(f"{ENR}/_dims/station_alert_dist")
 
-        keys = core.select("MMSI", "time_utc", F.col("st_ok").alias("station_id"))
         av_t = av.select("alert_key", "cap_event", "valid_from", "cap_onset", "valid_to", "severity_rank")
-        j = keys.join(
-            F.broadcast(av_t),
-            (F.col("time_utc") >= F.col("valid_from")) & (F.col("time_utc") < F.col("valid_to"))
-            & (F.col("cap_onset").cast("long") <= F.col("time_utc").cast("long") + upcoming_h * 3600))
-        j = (j.join(sad, ["alert_key", "station_id"], "left") if sad is not None
-             else j.withColumn("dist_km", F.lit(None).cast("double")))
-
+        j = _alerts_at(core, "st_ok", av_t, sad, upcoming_h)
         act = F.col("cap_onset") <= F.col("time_utc")
         agg = j.groupBy("MMSI", "time_utc").agg(
             F.sum(F.when(act, 1).otherwise(0)).alias("n_active_alerts"),
@@ -218,17 +157,34 @@ def attach_alerts(spark, core, stations, nuts_path, upcoming_h):
              .alias("hours_to_onset"),
             F.concat_ws(",", F.sort_array(F.collect_set(F.when(act, F.col("cap_event")))))
              .alias("active_alert_events"))
+        for h in horizons:      # look-ahead: only active alerts at the projected point (temporary columns)
+            aggs_h.append(_alerts_at(core, f"h{h}_st_ok", av_t, sad, 0)
+                          .groupBy("MMSI", "time_utc")
+                          .agg(F.max("severity_rank").alias(f"h{h}_max_active_severity"),
+                               F.min("dist_km").alias(f"h{h}_dist_to_active_alert_km")))
 
     if agg is not None:
         out = core.join(agg, ["MMSI", "time_utc"], "left")
-    else:   
+        for a_h in aggs_h:
+            out = out.join(a_h, ["MMSI", "time_utc"], "left")
+    else:
         out = (core.withColumn("n_active_alerts", F.lit(0)).withColumn("n_upcoming_alerts", F.lit(0))
                    .withColumn("max_active_severity", F.lit(0))
                    .withColumn("dist_to_active_alert_km", F.lit(None))
                    .withColumn("hours_to_onset", F.lit(None))
                    .withColumn("active_alert_events", F.lit(None)))
+        for h in horizons:
+            out = (out.withColumn(f"h{h}_max_active_severity", F.lit(0))
+                      .withColumn(f"h{h}_dist_to_active_alert_km", F.lit(None)))
 
-    out = (out.fillna({"n_active_alerts": 0, "n_upcoming_alerts": 0, "max_active_severity": 0})
+    fill = {"n_active_alerts": 0, "n_upcoming_alerts": 0, "max_active_severity": 0}
+    types = {"n_active_alerts": "int", "n_upcoming_alerts": "int", "max_active_severity": "int",
+             "dist_to_active_alert_km": "double", "hours_to_onset": "double", "active_alert_events": "string"}
+    for h in horizons:
+        fill[f"h{h}_max_active_severity"] = 0
+        types[f"h{h}_max_active_severity"] = "int"
+        types[f"h{h}_dist_to_active_alert_km"] = "double"
+    out = (out.fillna(fill)
               .withColumn("active_alert_events",
                           F.when(F.length("active_alert_events") > 0, F.col("active_alert_events")))
               .withColumn("has_active_alert", F.col("n_active_alerts") > 0)
@@ -236,23 +192,20 @@ def attach_alerts(spark, core, stations, nuts_path, upcoming_h):
                           F.when(F.col("n_active_alerts") > 0, "active")
                            .when(F.col("n_upcoming_alerts") > 0, "upcoming")
                            .otherwise("none")))
-    for c, t in {"n_active_alerts": "int", "n_upcoming_alerts": "int", "max_active_severity": "int",
-                 "dist_to_active_alert_km": "double", "hours_to_onset": "double",
-                 "active_alert_events": "string"}.items():
-        out = out.withColumn(c, F.col(c).cast(t))   
+    for c, t in types.items():
+        out = out.withColumn(c, F.col(c).cast(t))
     return out
 
 
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description="CURATED -> ENRICHED")
-    ap.add_argument("--nuts", default="/data/geo/NUTS_RG_20M_2024_3035.geojson",
-                help="NUTS GeoJSON (GISCO), path accessible to the driver")
+    ap.add_argument("--nuts", default=NUTS_PATH, help="NUTS GeoJSON (GISCO), path accessible to the driver")
     ap.add_argument("--from-date", help="YYYY-MM-DD (event date UTC), inclusive")
     ap.add_argument("--to-date", help="YYYY-MM-DD (event date UTC), inclusive")
-    ap.add_argument("--max-station-km", type=float, default=20.0)
-    ap.add_argument("--upcoming-hours", type=int, default=24)
-    ap.add_argument("--shuffle-partitions", type=int, default=16)
+    ap.add_argument("--max-station-km", type=float, default=float(MAX_STATION_KM))
+    ap.add_argument("--upcoming-hours", type=int, default=UPCOMING_HOURS)
+    ap.add_argument("--shuffle-partitions", type=int, default=SHUFFLE_PARTITIONS)
     a = ap.parse_args()
 
     spark = (SparkSession.builder.appName("enrich")
@@ -262,21 +215,29 @@ def main():
              .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
              .getOrCreate())
     spark.sparkContext.setLogLevel("WARN")
+    hz = RISK_HORIZONS_MIN
 
     pos = build_positions(spark, a.from_date, a.to_date).persist(StorageLevel.MEMORY_AND_DISK)
     stations = build_stations(spark)
+    (stations.withColumnRenamed("s_lat", "latitude").withColumnRenamed("s_lon", "longitude")
+             .write.mode("overwrite").parquet(f"{ENR}/_dims/stations"))
 
     core = attach_nearest_station(pos, stations, a.max_station_km)
-    core = core.join(F.broadcast(build_static_dim(spark)), "MMSI", "left")
-    core = core.join(build_weather(spark, a.from_date, a.to_date), ["st_ok", "minute"], "left")
-    core = core.persist(StorageLevel.MEMORY_AND_DISK)
+    core = add_lookahead_stations(core, stations, a.max_station_km, hz)
+    core = core.join(F.broadcast(build_static_dim(spark)), "MMSI", "left").persist(StorageLevel.MEMORY_AND_DISK)
 
-    out = attach_alerts(spark, core, stations, a.nuts, a.upcoming_hours)
+    wx = needed_weather(build_weather(spark, a.from_date, a.to_date), core, hz).persist(StorageLevel.MEMORY_AND_DISK)
+    core1 = core.join(wx, ["st_ok", "minute"], "left")
+    for h in hz:
+        core1 = core1.join(ahead_weather(wx, h), [f"h{h}_st_ok", "minute"], "left")
+    core1 = core1.persist(StorageLevel.MEMORY_AND_DISK)
+
+    out = attach_alerts(spark, core1, stations, a.nuts, a.upcoming_hours, hz)
     out = (out
            .withColumn("has_static", F.coalesce(F.col("has_static"), F.lit(False)))
            .withColumn("vessel_category", F.coalesce(F.col("vessel_category"), F.lit("unknown")))
-           .withColumn("has_weather", F.coalesce(F.col("has_weather"), F.lit(False)))
-           .drop("st_ok", "minute"))
+           .withColumn("has_weather", F.coalesce(F.col("has_weather"), F.lit(False))))
+    out = add_risk_all(out, hz).drop("st_ok", "minute")
 
     (out.repartition("dt")
         .write.mode("overwrite").partitionBy("dt")
@@ -285,8 +246,8 @@ def main():
         .parquet(f"{ENR}/ais_positions"))
     print(f"[done] {ENR}/ais_positions")
 
-    core.unpersist()
-    pos.unpersist()
+    for df_ in (core1, wx, core, pos):
+        df_.unpersist()
     spark.stop()
 
 
