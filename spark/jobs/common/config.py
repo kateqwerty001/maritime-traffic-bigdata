@@ -37,3 +37,27 @@ CURRENT_LIMITS_KMH = (3.5, 5.5)        # current [km/h] -> level 1, 2 (EDA: p90 
 ALERT_NEAR_KM = 20.0                   # an active alert counts only within this distance
 RISK_HORIZONS_MIN = [30, 60]           # look-ahead horizons [min]
 HIGH_LEVEL = 2                         # level from which a position is a "hazard" (high / extreme)
+
+# ---- Machine Learning paths
+FEAT = f"{HDFS}/datalake/features"
+MODELS = f"{HDFS}/datalake/models"
+METRICS = f"{HDFS}/datalake/metrics"
+
+
+# ---- Machine Learning parameters
+ML_HORIZON_MIN = 15
+ML_LOOKBACK_MIN = 15
+
+SOG_CHANGE_THRESHOLD_KN = 2.0
+COG_CHANGE_THRESHOLD_DEG = 20.0
+
+ML_SEED = 42
+
+
+# ---- Manoeuvre type labels
+MANOEUVRE_LABELS = {
+    0: "no_manoeuvre",
+    1: "speed_change",
+    2: "course_change",
+    3: "combined_change",
+}
