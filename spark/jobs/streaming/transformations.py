@@ -11,12 +11,11 @@ from pyspark.sql import functions as F
 from pyspark.sql.streaming.state import GroupState, GroupStateTimeout
 from pyspark.sql.types import (
     StructType, StructField, StringType, TimestampType, IntegerType,
-    DoubleType, BooleanType, DateType
+    DoubleType, BooleanType, DateType, LongType
 )
 
 from common.config import (
     MAX_STATION_KM,
-    CELL,
     MOVING_KN,
     WX_COLS,
     RISK_HORIZONS_MIN,
@@ -24,8 +23,12 @@ from common.config import (
     METRIC_CRS,
     NUTS_LEGACY_MAP,
 )
-from common.geo import hav_km
-from common.risk import add_projection, add_risk_all
+from common.geo import attach_nearest_station
+from common.risk import add_risk_all
+from enrich import add_lookahead_stations, ahead_weather
+
+DEDUP_WINDOW_MIN = 60
+DEDUP_WINDOW_US = DEDUP_WINDOW_MIN * 60 * 1_000_000
 
 ENRICHED_POS_SCHEMA = StructType([
     StructField("MMSI", StringType(), True),
@@ -43,24 +46,15 @@ ENRICHED_POS_SCHEMA = StructType([
     StructField("TrueHeading", IntegerType(), True),
     StructField("Timestamp", IntegerType(), True),
     StructField("SpecialManoeuvreIndicator", IntegerType(), True),
+    StructField("kafka_partition", IntegerType(), True),
+    StructField("kafka_offset", LongType(), True),
+    StructField("kafka_ts", TimestampType(), True),
+    StructField("ingest_ts", TimestampType(), True),
     StructField("is_vessel", BooleanType(), True),
     StructField("has_position", BooleanType(), True),
     StructField("is_moving", BooleanType(), True),
     StructField("ingest_dt", DateType(), True),
     StructField("dt", DateType(), True),
-    StructField("station_id", StringType(), True),
-    StructField("dist_to_station_km", DoubleType(), True),
-    StructField("st_ok", StringType(), True),
-    StructField("h30_lat", DoubleType(), True),
-    StructField("h30_lon", DoubleType(), True),
-    StructField("h30_station_id", StringType(), True),
-    StructField("h30_dist_to_station_km", DoubleType(), True),
-    StructField("h30_st_ok", StringType(), True),
-    StructField("h60_lat", DoubleType(), True),
-    StructField("h60_lon", DoubleType(), True),
-    StructField("h60_station_id", StringType(), True),
-    StructField("h60_dist_to_station_km", DoubleType(), True),
-    StructField("h60_st_ok", StringType(), True),
     StructField("ship_type", IntegerType(), True),
     StructField("vessel_category", StringType(), True),
     StructField("Length", IntegerType(), True),
@@ -76,6 +70,7 @@ STATIC_STATE_SCHEMA = StructType([
     StructField("Width", IntegerType(), True),
     StructField("MaximumStaticDraught", DoubleType(), True),
     StructField("last_ts", TimestampType(), True),
+    StructField("seen_us", StringType(), True),
 ])
 
 OUTPUT_COLS = [f.name for f in ENRICHED_POS_SCHEMA.fields]
@@ -83,57 +78,69 @@ OUTPUT_COLS = [f.name for f in ENRICHED_POS_SCHEMA.fields]
 INT_COLS = [
     "MessageID", "RepeatIndicator", "NavigationalStatus",
     "TrueHeading", "Timestamp", "SpecialManoeuvreIndicator",
-    "ship_type", "Length", "Width",
+    "ship_type", "Length", "Width", "kafka_partition",
 ]
+LONG_COLS = ["kafka_offset"]
 DATE_COLS = ["ingest_dt", "dt"]
 
 
 def _enrich_vessel_state(key, pdf_iter, state: GroupState):
-    """Stanowe łączenie pozycji ze statykami statku po MMSI."""
+    """Stateful join of positions with the vessel's static data (per MMSI). Statics of a micro-batch are applied
+    before its positions, so a backlog read in one batch gets the latest static for all positions."""
     if state.exists:
-        ship_type, vessel_category, length, width, draught, last_ts = state.get
+        ship_type, vessel_category, length, width, draught, last_ts, seen_us = state.get
     else:
-        ship_type, vessel_category, length, width, draught, last_ts = (
-            None, "unknown", None, None, None, pd.Timestamp.min
+        ship_type, vessel_category, length, width, draught, last_ts, seen_us = (
+            None, "unknown", None, None, None, None, ""
         )
+    seen = {int(x) for x in (seen_us or "").split(",") if x}
 
-    out_frames = []
-    for pdf in pdf_iter:
-        if pdf.empty:
-            continue
-        pdf = pdf.sort_values("event_ts")
+    chunks = [pdf for pdf in pdf_iter if not pdf.empty]
+    if not chunks:
+        return
+    pdf = pd.concat(chunks, ignore_index=True)
 
-        statics = pdf[pdf["event_type"] == "STATIC"]
-        for _, row in statics.iterrows():
-            ev_ts = row["event_ts"]
-            if pd.notna(ev_ts) and (last_ts is pd.Timestamp.min or ev_ts >= last_ts):
-                ship_type = None if pd.isna(row["ship_type"]) else int(row["ship_type"])
-                vessel_category = "unknown" if pd.isna(row["vessel_category"]) else str(row["vessel_category"])
-                length = None if pd.isna(row["Length"]) else int(row["Length"])
-                width = None if pd.isna(row["Width"]) else int(row["Width"])
-                draught = None if pd.isna(row["MaximumStaticDraught"]) else float(row["MaximumStaticDraught"])
-                last_ts = ev_ts
-                state.update((ship_type, vessel_category, length, width, draught, last_ts))
+    statics = pdf[pdf["event_type"] == "STATIC"].sort_values("event_ts")
+    for _, row in statics.iterrows():
+        ev_ts = row["event_ts"]
+        if pd.notna(ev_ts) and (last_ts is None or pd.Timestamp(ev_ts) >= pd.Timestamp(last_ts)):
+            ship_type = None if pd.isna(row["ship_type"]) else int(row["ship_type"])
+            vessel_category = "unknown" if pd.isna(row["vessel_category"]) else str(row["vessel_category"])
+            length = None if pd.isna(row["Length"]) else int(row["Length"])
+            width = None if pd.isna(row["Width"]) else int(row["Width"])
+            draught = None if pd.isna(row["MaximumStaticDraught"]) else float(row["MaximumStaticDraught"])
+            last_ts = ev_ts
 
-        positions = pdf[pdf["event_type"] == "POS"].copy()
+    out_pdf = None
+    positions = pdf[pdf["event_type"] == "POS"]
+    if not positions.empty:
+        positions = positions.drop_duplicates(subset=["time_utc"], keep="first").copy()
+        t_us = pd.to_datetime(positions["time_utc"]).astype("int64") // 1000
+        fresh = ~t_us.isin(seen)
+        positions, t_us = positions[fresh.to_numpy()], t_us[fresh]
+        seen.update(int(x) for x in t_us)
         if not positions.empty:
             positions["ship_type"] = ship_type
             positions["vessel_category"] = vessel_category
             positions["Length"] = length
             positions["Width"] = width
             positions["MaximumStaticDraught"] = draught
-            positions["has_static"] = last_ts is not pd.Timestamp.min
-            out_frames.append(positions[OUTPUT_COLS])
+            positions["has_static"] = last_ts is not None
+            out_pdf = positions[OUTPUT_COLS].reset_index(drop=True)
 
-    if out_frames:
-        out_pdf = pd.concat(out_frames, ignore_index=True)
+    if seen:
+        newest = max(seen)
+        seen = {x for x in seen if x >= newest - DEDUP_WINDOW_US}
+    state.update((ship_type, vessel_category, length, width, draught, last_ts,
+                  ",".join(str(x) for x in sorted(seen))))
 
+    if out_pdf is not None:
         for c in INT_COLS:
             out_pdf[c] = pd.to_numeric(out_pdf[c], errors="coerce").astype("Int32")
-
+        for c in LONG_COLS:
+            out_pdf[c] = pd.to_numeric(out_pdf[c], errors="coerce").astype("Int64")
         for c in DATE_COLS:
             out_pdf[c] = pd.to_datetime(out_pdf[c]).dt.date
-
         yield out_pdf[OUTPUT_COLS]
 
 def clean_str(name: str, ais_text: bool = False):
@@ -208,6 +215,10 @@ def curate_positions(df: DataFrame) -> DataFrame:
         null_if(F.col("TrueHeading"), F.col("TrueHeading") == 511).alias("TrueHeading"),
         null_if(F.col("Timestamp"), F.col("Timestamp") == 60).alias("Timestamp"),
         F.col("SpecialManoeuvreIndicator"),
+        F.col("kafka_partition"),
+        F.col("kafka_offset"),
+        F.col("kafka_timestamp").alias("kafka_ts"),
+        F.col("ingest_ts"),
         F.to_date("kafka_timestamp").alias("ingest_dt"),
     )
 
@@ -229,12 +240,11 @@ def curate_static(df: DataFrame) -> DataFrame:
     a, b, c, d = (F.col(x) for x in ("DimensionA", "DimensionB", "DimensionC", "DimensionD"))
     length = F.when(a.isNull() | b.isNull() | ((a + b) == 0), F.lit(None)).otherwise(a + b)
     width = F.when(c.isNull() | d.isNull() | ((c + d) == 0), F.lit(None)).otherwise(c + d)
-    parsed_time = ais_time("time_utc") if "time_utc" in df.columns else F.lit(None).cast("timestamp")
 
     s = df.select(
         clean_mmsi("MMSI").alias("MMSI"),
         clean_str("ShipName", ais_text=True).alias("ShipName"),
-        F.coalesce(parsed_time, F.col("kafka_timestamp")).alias("static_time"),
+        F.col("kafka_timestamp").alias("static_time"),
         null_if(F.col("ImoNumber"), F.col("ImoNumber") == 0).alias("ImoNumber"),
         clean_str("CallSign", ais_text=True).alias("CallSign"),
         F.col("Type"),
@@ -306,77 +316,6 @@ def curate_alerts(df: DataFrame) -> DataFrame:
     )
 
 
-def build_grid_lookup(spark: SparkSession, stations_df: DataFrame, max_km: float = MAX_STATION_KM) -> DataFrame:
-    margin_cells = int(round((max_km / 111.0 + 0.5) * CELL))
-
-    bounds = stations_df.agg(
-        (F.min(F.round(F.col("station_lat") * CELL).cast("int")) - margin_cells).alias("min_lat"),
-        (F.max(F.round(F.col("station_lat") * CELL).cast("int")) + margin_cells).alias("max_lat"),
-        (F.min(F.round(F.col("station_lon") * CELL).cast("int")) - margin_cells).alias("min_lon"),
-        (F.max(F.round(F.col("station_lon") * CELL).cast("int")) + margin_cells).alias("max_lon"),
-    ).collect()[0]
-
-    n_lat = bounds["max_lat"] - bounds["min_lat"] + 1
-    n_lon = bounds["max_lon"] - bounds["min_lon"] + 1
-    print(f"GRID SIZE: {n_lat} x {n_lon} = {n_lat * n_lon} cells, stations = {stations_df.count()}")
-
-    lat_cells = spark.range(bounds["min_lat"], bounds["max_lat"] + 1).select(F.col("id").cast("int").alias("c_lat"))
-    lon_cells = spark.range(bounds["min_lon"], bounds["max_lon"] + 1).select(F.col("id").cast("int").alias("c_lon"))
-
-    cells = (
-        lat_cells.crossJoin(lon_cells)
-        .withColumn("lat", F.col("c_lat") / F.lit(float(CELL)))
-        .withColumn("lon", F.col("c_lon") / F.lit(float(CELL)))
-    )
-
-    nearest = (
-        cells.crossJoin(F.broadcast(stations_df))
-        .withColumn("d", hav_km(F.col("lat"), F.col("lon"), F.col("station_lat"), F.col("station_lon")))
-        .groupBy("c_lat", "c_lon")
-        .agg(F.min(F.struct("d", "station_id")).alias("n"))
-        .select("c_lat", "c_lon", F.col("n.station_id").alias("grid_station_id"))
-    )
-
-    return nearest.cache()
-
-
-def attach_nearest_station_stream(
-    df: DataFrame,
-    nearest_grid_df: DataFrame,
-    stations_df: DataFrame,
-    max_km: float = MAX_STATION_KM,
-    lat: str = "Latitude",
-    lon: str = "Longitude",
-    prefix: str = "",
-    valid=None,
-) -> DataFrame:
-    k_lat, k_lon, sid = f"{prefix}c_lat", f"{prefix}c_lon", f"{prefix}station_id"
-    valid = F.col("has_position") if valid is None else valid
-
-    grid_b = (
-        nearest_grid_df
-        .withColumnRenamed("c_lat", k_lat)
-        .withColumnRenamed("c_lon", k_lon)
-        .withColumnRenamed("grid_station_id", sid)
-    )
-    st_b = stations_df.withColumnRenamed("station_id", sid)
-
-    p = (
-        df.withColumn(k_lat, F.when(valid, F.round(F.col(lat) * CELL).cast("int")))
-        .withColumn(k_lon, F.when(valid, F.round(F.col(lon) * CELL).cast("int")))
-    )
-
-    return (
-        p.join(F.broadcast(grid_b), [k_lat, k_lon], "left")
-        .join(F.broadcast(st_b), sid, "left")
-        .withColumn(
-            f"{prefix}dist_to_station_km",
-            F.round(hav_km(F.col(lat), F.col(lon), F.col("station_lat"), F.col("station_lon")), 3),
-        )
-        .withColumn(f"{prefix}st_ok", F.when(F.col(f"{prefix}dist_to_station_km") <= max_km, F.col(sid)))
-        .drop(k_lat, k_lon, "station_lat", "station_lon")
-    )
-
 ALERT_VERSIONS_SCHEMA = StructType([
     StructField("alert_key", StringType(), True),
     StructField("cap_event", StringType(), True),
@@ -394,10 +333,6 @@ STATION_ALERT_DIST_SCHEMA = StructType([
 
 
 class AlertSpatialResolver:
-    """
-    Utrzymuje w pamięci drivera stan aktywnych wersji alertów Meteoalarm oraz
-    pre-kalkulowane odległości (dist_km) od stacji pogodowych do geometrii alertu.
-    """
 
     DEFAULT_FAR_EXPIRY = pd.Timestamp.max
 
@@ -405,8 +340,8 @@ class AlertSpatialResolver:
         self,
         stations_pdf: pd.DataFrame,
         nuts_path: str,
-        retention_margin: pd.Timedelta = pd.Timedelta(hours=2),
-        max_unbounded_alert_age: pd.Timedelta = pd.Timedelta(hours=24),
+        retention_margin: pd.Timedelta = pd.Timedelta(hours=48),
+        max_unbounded_alert_age: Optional[pd.Timedelta] = None,
     ):
         self._lock = threading.Lock()
         self._raw_versions = {}
@@ -417,7 +352,7 @@ class AlertSpatialResolver:
 
         self._station_ids = stations_pdf["station_id"].astype(str).reset_index(drop=True)
         self._station_pts = gpd.GeoSeries(
-            gpd.points_from_xy(stations_pdf["station_lon"], stations_pdf["station_lat"]),
+            gpd.points_from_xy(stations_pdf["s_lon"], stations_pdf["s_lat"]),
             crs="EPSG:4326",
         ).to_crs(METRIC_CRS)
 
@@ -484,7 +419,10 @@ class AlertSpatialResolver:
                     if pd.isna(upd) or not row.alert_id:
                         continue
 
-                    raw_key = f"{row.alert_id}|{upd.strftime('%Y-%m-%d %H:%M:%S')}"
+                    upd_s = upd.strftime('%Y-%m-%d %H:%M:%S')
+                    if upd.microsecond:
+                        upd_s += f".{upd.microsecond:06d}".rstrip("0")
+                    raw_key = f"{row.alert_id}|{upd_s}"
                     alert_key = hashlib.sha1(raw_key.encode("utf-8")).hexdigest()
 
                     if alert_key in self._raw_versions:
@@ -532,13 +470,15 @@ class AlertSpatialResolver:
 
             if anchor_ts is not None:
                 prune_before = anchor_ts - self._retention_margin
-                unbounded_cutoff = anchor_ts - self._max_unbounded_alert_age
+                unbounded_cutoff = (anchor_ts - self._max_unbounded_alert_age
+                                    if self._max_unbounded_alert_age is not None else None)
 
                 expired_keys = []
                 for k, v in self._raw_versions.items():
                     expired_by_window = v["valid_to"] < prune_before
                     missing_or_far_expiry = (not v["has_explicit_expiry"]) or (v["cap_expires"] >= far)
-                    stale_unbounded = missing_or_far_expiry and (v["valid_from"] < unbounded_cutoff)
+                    stale_unbounded = (unbounded_cutoff is not None and missing_or_far_expiry
+                                       and v["valid_from"] < unbounded_cutoff)
 
                     if expired_by_window or stale_unbounded:
                         expired_keys.append(k)
@@ -672,32 +612,11 @@ def attach_alerts_batch(
     return out
 
 
-def build_positions_with_static_stream(
-    spark: SparkSession,
-    pos_df: DataFrame,
-    static_df: DataFrame,
-    stations_static_df: DataFrame,
-    max_station_km: float = MAX_STATION_KM,
-    horizons=RISK_HORIZONS_MIN,
-) -> DataFrame:
-    nearest_grid_df = build_grid_lookup(spark, stations_static_df, max_station_km)
-
-    core = attach_nearest_station_stream(pos_df, nearest_grid_df, stations_static_df, max_station_km)
-    for h in horizons:
-        core = add_projection(core, h)
-        core = attach_nearest_station_stream(
-            core,
-            nearest_grid_df,
-            stations_static_df,
-            max_station_km,
-            lat=f"h{h}_lat",
-            lon=f"h{h}_lon",
-            prefix=f"h{h}_",
-            valid=F.col("has_position") & F.col(f"h{h}_lat").isNotNull(),
-        )
-
+def build_positions_with_static_stream(pos_df: DataFrame, static_df: DataFrame) -> DataFrame:
+    """Streaming part: positions joined with the latest static of their vessel (stateful, per MMSI).
+    No watermark: late positions are kept. Stations, weather, alerts and risk are added per micro-batch."""
     pos_events = (
-        core
+        pos_df
         .withColumn("event_type", F.lit("POS"))
         .withColumn("event_ts", F.col("time_utc"))
     )
@@ -709,13 +628,8 @@ def build_positions_with_static_stream(
         .drop("static_time", "has_static")
     )
 
-    combined_events = (
-        pos_events.unionByName(static_events, allowMissingColumns=True)
-        .withWatermark("event_ts", "15 minutes")
-    )
-
     return (
-        combined_events
+        pos_events.unionByName(static_events, allowMissingColumns=True)
         .groupBy("MMSI")
         .applyInPandasWithState(
             func=_enrich_vessel_state,
@@ -727,60 +641,71 @@ def build_positions_with_static_stream(
     )
 
 
-def enrich_batch_with_weather_and_risk(
-    pos_batch_df: DataFrame,
-    weather_snapshot_df: DataFrame,
-    alert_versions_df: DataFrame = None,
-    station_alert_dist_df: DataFrame = None,
-    horizons=RISK_HORIZONS_MIN,
-) -> DataFrame:
-    """
-    Wykonywane wewnątrz foreachBatch na statycznych DataFrame'ach!
-    Łączy pozycje z buforem pogody oraz alertami Meteoalarm (1:1 z enrich.py i risk.py).
-    """
+def attach_stations(pos_df: DataFrame, stations_df: DataFrame,
+                    max_km: float = MAX_STATION_KM, horizons=RISK_HORIZONS_MIN) -> DataFrame:
+    """Nearest station now and at every projected position. stations_df: station_id, s_lat, s_lon. Adds `minute`."""
+    core = attach_nearest_station(pos_df, stations_df, max_km)
+    return add_lookahead_stations(core, stations_df, max_km, horizons)
 
-    core = (
-        pos_batch_df
-        .dropDuplicates(["MMSI", "time_utc"])
-        .withColumn("minute", F.date_trunc("minute", F.col("time_utc")))
-    )
 
-    wx = (
+def prepare_weather(weather_snapshot_df: DataFrame) -> DataFrame:
+    """Weather buffer -> join table (st_ok, minute, WX_COLS, has_weather)."""
+    return (
         weather_snapshot_df
         .select("station_id", "minute", *WX_COLS)
+        .filter(F.col("station_id").isNotNull() & F.col("minute").isNotNull())
         .dropDuplicates(["station_id", "minute"])
         .withColumnRenamed("station_id", "st_ok")
         .withColumn("has_weather", F.lit(True))
     )
 
-    core1 = core.join(F.broadcast(wx), ["st_ok", "minute"], "left")
 
+def mark_waiting_for_weather(core: DataFrame, wx: DataFrame, horizons=RISK_HORIZONS_MIN) -> DataFrame:
+    """Adds `_wx_wait`: True when a station this position looks up (now or projected) has not yet
+    delivered weather for the position's minute, i.e. the weather may still arrive. If the station
+    already sent a later minute, the missing minute will not come and the row need not wait."""
+    wx_max = wx.groupBy("st_ok").agg(F.max("minute").alias("_wx_max"))
+    cond, tmp = F.lit(False), []
+    for i, c in enumerate(["st_ok"] + [f"h{h}_st_ok" for h in horizons]):
+        m = f"_wx_max_{i}"
+        tmp.append(m)
+        core = core.join(F.broadcast(wx_max.withColumnRenamed("st_ok", c).withColumnRenamed("_wx_max", m)),
+                         c, "left")
+        cond = cond | (F.col(c).isNotNull() & (F.col(m).isNull() | (F.col("minute") > F.col(m))))
+    return core.withColumn("_wx_wait", cond).drop(*tmp)
+
+
+def enrich_core(
+    core: DataFrame,
+    wx: DataFrame,
+    alert_versions_df: DataFrame = None,
+    station_alert_dist_df: DataFrame = None,
+    horizons=RISK_HORIZONS_MIN,
+) -> DataFrame:
+    """Weather (now + ahead), Meteoalarm alerts and risk."""
+    core1 = core.join(F.broadcast(wx), ["st_ok", "minute"], "left")
     for h in horizons:
-        ahead_wx = wx.select(
-            F.col("st_ok").alias(f"h{h}_st_ok"),
-            "minute",
-            F.col("wave_height").alias(f"h{h}_wave_height"),
-            F.col("wave_period").alias(f"h{h}_wave_period"),
-            F.col("ocean_current_velocity").alias(f"h{h}_ocean_current_velocity"),
-        )
-        core1 = core1.join(F.broadcast(ahead_wx), [f"h{h}_st_ok", "minute"], "left")
+        core1 = core1.join(F.broadcast(ahead_weather(wx, h)), [f"h{h}_st_ok", "minute"], "left")
 
     out = attach_alerts_batch(core1, alert_versions_df, station_alert_dist_df, UPCOMING_HOURS, horizons)
-
     out = (
         out
         .withColumn("has_static", F.coalesce(F.col("has_static"), F.lit(False)))
         .withColumn("vessel_category", F.coalesce(F.col("vessel_category"), F.lit("unknown")))
         .withColumn("has_weather", F.coalesce(F.col("has_weather"), F.lit(False)))
     )
-
     return add_risk_all(out, horizons).drop("st_ok", "minute")
 
 def compute_rolling_features(df_enriched: DataFrame) -> DataFrame:
-    # TODO: Add feature engineering features
+    """PLACEHOLDER - feature engineering for online inference.
+    Contract: return df_enriched with feature columns ADDED (keep all input columns and one row per
+    position). Declare every new column in common/hbase_schema.py FEATURE_COLUMNS (family `f`),
+    otherwise it is not written to HBase."""
     return df_enriched
 
 
 def run_model_inference(df_features: DataFrame) -> DataFrame:
-    # TODO: Load the model and add the online inference
+    """PLACEHOLDER - online model inference.
+    Contract: return df_features with prediction columns ADDED (e.g. predicted label, probability,
+    model version). Declare them in common/hbase_schema.py PREDICTION_COLUMNS (family `p`)."""
     return df_features
