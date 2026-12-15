@@ -7,3 +7,4 @@ geopandas==0.12.2
 jupyter
 ipykernel
 pyspark
+happybase==1.2.0

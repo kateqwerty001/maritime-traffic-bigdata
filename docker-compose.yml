@@ -149,6 +149,16 @@ services:
         echo "HDFS directory structure ready:"
         hdfs dfs -ls /datalake
     networks: [bigdata]
+  hbase:
+    image: harisekhon/hbase:2.1
+    container_name: hbase
+    hostname: hbase
+    ports:
+      - "16010:16010"
+      - "9090:9090"
+    volumes:
+      - hbase-data:/hbase-data
+    networks: [bigdata]
 
   spark:
     image: apache/spark:3.5.3
@@ -168,6 +178,8 @@ services:
         condition: service_healthy
       namenode:
         condition: service_healthy
+      hbase:
+        condition: service_started
     networks: [bigdata]
 
 volumes:
@@ -183,6 +195,7 @@ volumes:
   hdfs-namenode:
   hdfs-datanode:
   spark-ivy:
+  hbase-data:
 
 networks:
   bigdata:
