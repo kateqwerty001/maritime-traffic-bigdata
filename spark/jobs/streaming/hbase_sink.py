@@ -1,7 +1,7 @@
 import logging
 import time
 
-from pyspark.sql import DataFrame
+from pyspark.sql import DataFrame, Window as W
 from pyspark.sql import functions as F
 
 from common.hbase_schema import (
@@ -10,6 +10,9 @@ from common.hbase_schema import (
 )
 
 logger = logging.getLogger("hbase_sink")
+
+LATEST_TABLE = "vessels_latest"
+LATEST_FAMILIES = {"e": dict(max_versions=1)}
 
 
 def _connect(host, port, timeout_ms=60_000):
@@ -23,9 +26,11 @@ def ensure_table(host=HBASE_HOST, port=HBASE_THRIFT_PORT, retries=30, wait_s=10)
         try:
             conn = _connect(host, port)
             try:
-                if TABLE.encode() not in conn.tables():
-                    conn.create_table(TABLE, FAMILIES)
-                    logger.warning("[hbase] created table %s with families %s", TABLE, list(FAMILIES))
+                existing = conn.tables()
+                for name, families in ((TABLE, FAMILIES), (LATEST_TABLE, LATEST_FAMILIES)):
+                    if name.encode() not in existing:
+                        conn.create_table(name, families)
+                        logger.warning("[hbase] created table %s with families %s", name, list(families))
                 return
             finally:
                 conn.close()
@@ -65,6 +70,29 @@ def write_to_hbase(df: DataFrame, host=HBASE_HOST, port=HBASE_THRIFT_PORT, batch
                     data = {qualifiers[c]: v.encode("utf-8") for c, v in d.items() if v is not None}
                     if data:
                         b.put(key.encode("utf-8"), data)
+        finally:
+            conn.close()
+
+    out.foreachPartition(_write_partition)
+    write_latest(df.filter(F.col("MMSI").isNotNull() & F.col("time_utc").isNotNull()), known, host, port)
+
+
+def write_latest(df: DataFrame, columns, host=HBASE_HOST, port=HBASE_THRIFT_PORT):
+    """Upserts the newest position of every vessel. The whole record is one JSON cell, so no value of an
+    older position survives a newer one. The cell timestamp is the event time, so a late or replayed
+    batch cannot replace a newer position."""
+    newest = W.partitionBy("MMSI").orderBy(F.col("time_utc").desc())
+    out = (df.withColumn("_rn", F.row_number().over(newest)).filter("_rn = 1")
+             .select(F.col("MMSI").alias("_key"),
+                     F.expr("unix_millis(time_utc)").alias("_ts"),
+                     F.to_json(F.struct(*[F.col(c).cast("string").alias(c) for c in columns])).alias("_json")))
+
+    def _write_partition(rows):
+        conn = _connect(host, port)
+        try:
+            table = conn.table(LATEST_TABLE)
+            for r in rows:
+                table.put(r["_key"].encode("utf-8"), {b"e:json": r["_json"].encode("utf-8")}, timestamp=r["_ts"])
         finally:
             conn.close()
 
