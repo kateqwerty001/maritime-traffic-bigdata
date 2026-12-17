@@ -182,6 +182,18 @@ services:
         condition: service_started
     networks: [bigdata]
 
+  dashboard:
+    build: ./dashboard
+    container_name: dashboard
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./dashboard:/app
+    depends_on:
+      namenode:
+        condition: service_healthy
+    networks: [bigdata]
+
 volumes:
   kafka-data:
   nifi-conf:
