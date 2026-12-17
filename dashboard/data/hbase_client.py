@@ -50,4 +50,4 @@ def get_live_track(mmsi, limit=500, hours=6):
     for c in ("Sog", "Latitude", "Longitude"):
         df[c] = pd.to_numeric(df[c], errors="coerce")
     df = df.sort_values("time_utc")
-    return df[df["time_utc"] > df["time_utc"].max() - pd.Timedelta(hours=hours)]  # last few hours only
+    return df[df["time_utc"] > df["time_utc"].max() - pd.Timedelta(hours=hours)]

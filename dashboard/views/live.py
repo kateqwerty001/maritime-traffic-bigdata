@@ -5,7 +5,7 @@ import streamlit as st
 from components.layout import render
 from data import hbase_client
 
-STALE_AFTER_S = 180  # no new message for this long -> "NO NEW DATA"
+STALE_AFTER_S = 7 * 60  # no new message for this long -> "NO NEW DATA"
 
 
 @st.fragment(run_every="10s")  # only this part of the page reruns

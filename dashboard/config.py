@@ -12,6 +12,24 @@ HDFS_WEB_PORT = int(os.getenv("HDFS_WEB_PORT", "9870"))
 ENRICHED_PATH = "/datalake/enriched/ais_positions"
 LOCAL_DATA_PATH = os.getenv("LOCAL_DATA_PATH")  # optional: read a local Parquet folder instead of HDFS
 
+# Station weather (History map), written by curate.py: one reading per station per minute
+WEATHER_PATH = "/datalake/curated/weather"
+LOCAL_WEATHER_PATH = os.getenv("LOCAL_WEATHER_PATH")  # optional: local copy of curated/weather
+WX_VARS = {  # weather-driven sea state only: column -> (label, unit, colour scale kind: seq / cyc / temp)
+    "wave_height": ("Wave height", "m", "seq"),
+    "wave_period": ("Wave period", "s", "seq"),
+    "wave_direction": ("Wave direction", "°", "cyc"),
+    "ocean_current_velocity": ("Current speed", "km/h", "seq"),
+    "ocean_current_direction": ("Current direction", "°", "cyc"),
+    "sea_surface_temperature": ("Sea surface temperature", "°C", "temp"),
+}
+WX_FIXED_RANGE = {  # colour ranges tied to the risk rules (common/risk.py); others come from the data
+    "wave_height": (0.0, 6.0),             # 6 m = risk level 3
+    "ocean_current_velocity": (0.0, 5.5),  # 5.5 km/h = risk level 2
+    "wave_direction": (0.0, 360.0),
+    "ocean_current_direction": (0.0, 360.0),
+}
+
 # Columns the dashboard reads
 COLUMNS = [
     "MMSI", "ShipName", "time_utc", "Latitude", "Longitude", "Sog", "Cog",
