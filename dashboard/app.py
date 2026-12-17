@@ -4,10 +4,10 @@ import streamlit as st
 
 st.set_page_config(page_title="Channel Watch", layout="wide", initial_sidebar_state="collapsed")
 
-from config import DEFAULT_VESSEL_TYPES  # noqa: E402  (set_page_config must run first)
-from data import hdfs_client  # noqa: E402
-from theme import inject_assets  # noqa: E402
-from views import history, live, replay  # noqa: E402
+from config import DEFAULT_VESSEL_TYPES 
+from data import hdfs_client
+from theme import inject_assets
+from views import history, live, replay
 
 inject_assets()
 

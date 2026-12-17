@@ -3,14 +3,19 @@ Used by the Replay and History views. Loaded once and kept in memory."""
 import os
 import shutil
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 import fsspec
 import numpy as np
 import pandas as pd
 import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 import streamlit as st
 
-from config import COLUMNS, ENRICHED_PATH, HDFS_HOST, HDFS_WEB_PORT, LOCAL_DATA_PATH
+from config import (COLUMNS, ENRICHED_PATH, HDFS_HOST, HDFS_WEB_PORT, LOCAL_DATA_PATH, LOCAL_WEATHER_PATH,
+                    WEATHER_PATH, WX_FIXED_RANGE, WX_VARS)
+
+WX_FILE_COLS = ["station_id", "timestamp", "latitude", "longitude", *WX_VARS]
 
 
 def _read(path):
@@ -94,3 +99,53 @@ def get_history(month=None):
     density = h.assign(lat=h["Latitude"].round(2), lon=h["Longitude"].round(2)) \
                .groupby(["lat", "lon"]).size().rename("reports").reset_index()
     return {"hourly": hourly, "daily": daily, "behaviour": behaviour, "density": density}
+
+
+# ---------------------------------------------------------------- station weather (History map)
+def _first_per_hour(df):
+    """Keep one reading per station and hour: the earliest one (normally HH:00)."""
+    df = df.dropna(subset=["station_id", "timestamp"])
+    df = df.assign(hour=df["timestamp"].dt.floor("h"))
+    return df.sort_values("timestamp").drop_duplicates(["station_id", "hour"])
+
+
+def _read_weather_file(path):
+    fs = fsspec.filesystem("webhdfs", host=HDFS_HOST, port=HDFS_WEB_PORT, user="root", skip_instance_cache=True)
+    with fs.open(path, "rb") as f:
+        return _first_per_hour(pq.read_table(f, columns=WX_FILE_COLS).to_pandas())
+
+
+@st.cache_resource(show_spinner="Loading station weather from HDFS (first time only)...")
+def get_station_weather():
+    """Hourly weather of every station: station_id, hour, timestamp of the reading, latitude, longitude
+    and the WX_VARS columns. None if curated/weather is empty. Restart the dashboard to reload."""
+    if LOCAL_WEATHER_PATH:
+        parts = [_first_per_hour(ds.dataset(LOCAL_WEATHER_PATH, format="parquet", partitioning="hive")
+                                 .to_table(columns=WX_FILE_COLS).to_pandas())]
+    else:
+        fs = fsspec.filesystem("webhdfs", host=HDFS_HOST, port=HDFS_WEB_PORT, user="root")
+        files = [f for f in fs.find(WEATHER_PATH) if f.endswith(".parquet")]
+        if not files:
+            return None
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            parts = list(pool.map(_read_weather_file, files))
+    df = _first_per_hour(pd.concat(parts, ignore_index=True))
+    num = ["latitude", "longitude", *WX_VARS]
+    df[num] = df[num].astype("float32")
+    for c in ("timestamp", "hour"):
+        df[c] = pd.to_datetime(df[c]).astype("datetime64[ns]")
+    return df.sort_values(["hour", "station_id"]).reset_index(drop=True)
+
+
+@st.cache_data
+def get_weather_ranges():
+    """Colour range per variable, the same for every hour so that colours can be compared over time."""
+    df = get_station_weather()
+    out = {}
+    for v in WX_VARS:
+        if v in WX_FIXED_RANGE:
+            out[v] = WX_FIXED_RANGE[v]
+            continue
+        lo, hi = (float(x) for x in df[v].quantile([0.02, 0.98]))
+        out[v] = (lo, hi) if hi > lo else (lo - 1, hi + 1)
+    return out

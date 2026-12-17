@@ -14,7 +14,7 @@ def show(positions, load_error, vessel_types):
         st.info(f"No enriched data yet. Run enrich.py, then `docker restart dashboard`.\n\n{load_error}")
         return
     t_min, t_max = positions["time_utc"].min(), positions["time_utc"].max()
-    if "day" not in st.session_state:  # start at the hour with the most hazardous reports
+    if "day" not in st.session_state:
         bad = positions[positions["risk_status"].isin(ALERTING)]
         start = bad["time_utc"].dt.floor("h").mode().iloc[0] if len(bad) else t_max.floor("h")
         st.session_state.day = start.date()
