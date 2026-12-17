@@ -182,6 +182,40 @@ services:
         condition: service_started
     networks: [bigdata]
 
+  spark-thrift:
+    image: apache/spark:3.5.3
+    container_name: spark-thrift
+    user: root
+    environment:
+      SPARK_NO_DAEMONIZE: "true"
+    command:
+      - /opt/spark/sbin/start-thriftserver.sh
+      - --master
+      - local[2]
+      - --driver-memory
+      - 1g
+      - --driver-java-options
+      - -Dderby.system.home=/metastore
+      - --conf
+      - spark.hadoop.fs.defaultFS=hdfs://namenode:9000
+      - --conf
+      - spark.sql.warehouse.dir=hdfs://namenode:9000/warehouse
+      - --conf
+      - spark.sql.session.timeZone=UTC
+      - --hiveconf
+      - hive.server2.thrift.port=10000
+      - --hiveconf
+      - hive.server2.thrift.bind.host=0.0.0.0
+    ports:
+      - "10000:10000"
+      - "4050:4040"
+    volumes:
+      - hive-metastore:/metastore
+    depends_on:
+      namenode:
+        condition: service_healthy
+    networks: [bigdata]
+
   dashboard:
     build: ./dashboard
     container_name: dashboard
@@ -208,6 +242,7 @@ volumes:
   hdfs-datanode:
   spark-ivy:
   hbase-data:
+  hive-metastore:
 
 networks:
   bigdata:
