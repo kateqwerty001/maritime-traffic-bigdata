@@ -7,3 +7,4 @@ fsspec==2024.10.0
 requests==2.32.3
 happybase==1.2.0
 setuptools<70
+pyhive[hive_pure_sasl]==0.7.0
