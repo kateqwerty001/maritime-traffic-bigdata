@@ -1,5 +1,5 @@
 """Archive data: enriched Parquet written by enrich.py, read from HDFS through WebHDFS.
-Used by the Replay and History views. Loaded once and kept in memory."""
+Used by the Replay view, and by History when Hive (hive_client) is not reachable. Loaded once and kept in memory."""
 import os
 import shutil
 import tempfile
@@ -72,7 +72,7 @@ def get_months():
 @st.cache_data(show_spinner="Computing history...")
 def get_history(month=None):
     """All History aggregates; month='YYYY-MM' limits them to that month, None = whole archive.
-    To be replaced by queries on the Hive tables once they exist."""
+    Fallback for hive_client.get_history, which reads the same figures from the batch views."""
     df = get_positions()
     if month:
         df = df[df["time_utc"].dt.strftime("%Y-%m") == month]
@@ -135,6 +135,20 @@ def get_station_weather():
     for c in ("timestamp", "hour"):
         df[c] = pd.to_datetime(df[c]).astype("datetime64[ns]")
     return df.sort_values(["hour", "station_id"]).reset_index(drop=True)
+
+
+def get_wx_hours():
+    """Every hour with station weather and its 90th-percentile wave height (to open on the stormiest hour)."""
+    df = get_station_weather()
+    if df is None:
+        return None
+    return df.groupby("hour")["wave_height"].quantile(0.9).rename("p90").reset_index()
+
+
+def get_wx_snapshot(hour):
+    """One reading of every station in the given hour."""
+    df = get_station_weather()
+    return df[df["hour"] == hour]
 
 
 @st.cache_data

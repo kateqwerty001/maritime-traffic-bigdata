@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from config import WX_VARS
-from data import hdfs_client
+from data import hdfs_client, hive_client
 from theme import DEEP, DRAW_ORDER, GRAY, NAVY, PLOT, STATIC, STATUS, TEAL, frozen, mapbox, style_chart
 
 MIN_REPORTS = 30  # behaviour groups with fewer reports are hidden
@@ -23,13 +23,17 @@ WX_SCALES = {     # colour scale kind (config.WX_VARS) -> Plotly colour scale
 
 
 def show(positions):
-    if positions is None:
-        st.info("No enriched data yet. Run enrich.py, then `docker restart dashboard`.")
-        return
+    # batch views in Hive (serving layer); if Hive is down, the same figures are computed from the HDFS archive
+    src = hive_client if hive_client.ready() else hdfs_client
+    if src is hdfs_client:
+        if positions is None:
+            st.info("No history yet. Run enrich.py, hive/external_tables.sql and hive/batch_views.sql.")
+            return
+        st.caption("Hive is not reachable: figures are computed from the HDFS archive.")
     with st.columns([1, 2.5])[0]:
-        month = st.selectbox("Month", [None] + hdfs_client.get_months(), key="hist_month",
+        month = st.selectbox("Month", [None] + src.get_months(), key="hist_month",
                              format_func=lambda m: "All months" if m is None else pd.Timestamp(m + "-01").strftime("%B %Y"))
-    h = hdfs_client.get_history(month)
+    h = src.get_history(month)
     if h["daily"].empty:
         st.info("No reports in this month.")
         return
@@ -43,7 +47,7 @@ def show(positions):
         _behaviour(h["behaviour"], bottom[:2])
         with bottom[2]:
             _density(h["density"])
-        _station_weather(month)
+        _station_weather(month, src)
 
 def _risk_by_day(daily):
     daily = daily.assign(status=daily["risk_status"].map(lambda s: STATUS[s][0]))
@@ -89,22 +93,22 @@ def _density(d):
     st.plotly_chart(fig, use_container_width=True, config=STATIC)
 
 
-def _station_weather(month):
+def _station_weather(month, src):
     """Map of all weather stations at one hour, coloured by the chosen variable."""
-    wx = hdfs_client.get_station_weather()
-    if wx is None or wx.empty:
-        st.info("No station weather yet (curated/weather is empty). Run curate.py, then `docker restart dashboard`.")
+    wx_hours = src.get_wx_hours()
+    if wx_hours is None or wx_hours.empty:
+        st.info("No station weather yet. Run curate.py and hive/batch_views.sql.")
         return
-    hours = pd.Series(wx["hour"].unique())
     if month:
-        hours = hours[hours.dt.strftime("%Y-%m") == month]
-    if hours.empty:
+        wx_hours = wx_hours[wx_hours["hour"].dt.strftime("%Y-%m") == month]
+    if wx_hours.empty:
         st.info("No station weather in this month.")
         return
+    hours = wx_hours["hour"]
     days = sorted(hours.dt.date.unique())
 
     if st.session_state.get("wx_month", "unset") != month or st.session_state.get("wx_day") not in days:
-        start = _stormiest_hour(wx, hours)
+        start = _stormiest_hour(wx_hours)
         st.session_state.update(wx_month=month, wx_day=start.date(), wx_hour=start.hour)
 
     ctrl, view = st.columns([1, 3.2])
@@ -120,20 +124,20 @@ def _station_weather(month):
             hour = opts[0]
             st.caption(f"Only {hour:02d}:00 UTC has data on this day.")
         t = pd.Timestamp.combine(day, time(hour))
-        snap = wx[wx["hour"] == t]
+        snap = src.get_wx_snapshot(t)
         label, unit, _ = WX_VARS[var]
         vals = snap[var].dropna()
         if len(vals):
             st.caption(f"{len(vals)} of {len(snap)} stations have a value · min {vals.min():.1f} · "
                        f"median {vals.median():.1f} · max {vals.max():.1f} {unit}")
     with view:
-        _station_map(snap, var, t, hdfs_client.get_weather_ranges()[var])
+        _station_map(snap, var, t, src.get_weather_ranges()[var])
 
 
-def _stormiest_hour(wx, hours):
-    """Hour with the highest 90th-percentile wave height among `hours` (the latest one if no waves)."""
-    w = wx[wx["hour"].isin(hours)].groupby("hour")["wave_height"].quantile(0.9)
-    return w.idxmax() if w.notna().any() else hours.max()
+def _stormiest_hour(wx_hours):
+    """Hour with the highest 90th-percentile wave height (the latest one if no waves)."""
+    p90 = wx_hours.set_index("hour")["p90"]
+    return p90.idxmax() if p90.notna().any() else wx_hours["hour"].max()
 
 
 def _station_map(snap, var, t, rng):

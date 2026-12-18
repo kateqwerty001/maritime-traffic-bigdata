@@ -12,6 +12,11 @@ HDFS_WEB_PORT = int(os.getenv("HDFS_WEB_PORT", "9870"))
 ENRICHED_PATH = "/datalake/enriched/ais_positions"
 LOCAL_DATA_PATH = os.getenv("LOCAL_DATA_PATH")  # optional: read a local Parquet folder instead of HDFS
 
+# Hive (Spark Thrift Server): batch views for the History view, built by hive/batch_views.sql
+HIVE_HOST = os.getenv("HIVE_HOST", "spark-thrift")
+HIVE_PORT = int(os.getenv("HIVE_PORT", "10000"))
+HIVE_DB = "maritime"
+
 # Station weather (History map), written by curate.py: one reading per station per minute
 WEATHER_PATH = "/datalake/curated/weather"
 LOCAL_WEATHER_PATH = os.getenv("LOCAL_WEATHER_PATH")  # optional: local copy of curated/weather

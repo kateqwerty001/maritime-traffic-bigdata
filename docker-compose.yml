@@ -226,6 +226,8 @@ services:
     depends_on:
       namenode:
         condition: service_healthy
+      spark-thrift:              # History reads the Hive batch views (falls back to HDFS if they are missing)
+        condition: service_started
     networks: [bigdata]
 
 volumes:
