@@ -115,7 +115,7 @@ be changed with `RAW_MEM`, `CURATE_MEM`, `STREAM_MEM`, `ENRICH_MEM`, `BATCH_EVER
 
 ![Wave height at weather stations](docs/images/history-station-weather.jpg)
 
-## Risk model
+## Rule-based hazard assessment
 
 Risk level 0–3 is the worst of ([`risk.py`](spark/jobs/common/risk.py)):
 
@@ -125,8 +125,7 @@ Risk level 0–3 is the worst of ([`risk.py`](spark/jobs/common/risk.py)):
 | Current | ≥ 3.5 km/h | ≥ 5.5 km/h | |
 | Meteoalarm warning within 20 km | moderate | severe | extreme |
 
-Status compares now with the projected position 30 and 60 min ahead: *in hazard* (≥ 2 now), *approaching*
-(≥ 2 ahead), *leaving*, *watch* (1), *clear*, *no weather data* (no station within 20 km).
+Status compares now with the projected position 30 and 60 min ahead: *in_hazard* (≥ 2 now, not easing), *approaching_hazard* (≥ 2 ahead), *leaving_hazard* (≥ 2 now and easing below current level), *watch* (≥ 1 now or ahead), *clear*, *no_data* (no wave data / no station within 20 km).
 
 ## Data
 
