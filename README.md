@@ -4,116 +4,58 @@ Live ship traffic, sea state and weather warnings for the English Channel. Every
 nearest weather station and active warnings and rated by risk. Lambda architecture: Kafka, HDFS, Spark (batch and
 streaming), HBase, Hive, Streamlit, all in Docker Compose.
 
-![Replay view](docs/images/dashboard-replay.jpg)
-
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph src [Sources]
-        AIS[AISStream<br/>WebSocket]
-        OM[Open-Meteo<br/>Marine API]
-        MA[Meteoalarm<br/>warnings]
-    end
-    subgraph ing [Ingestion]
-        NIFI[Apache NiFi<br/>4 flows]
-        KAFKA[(Kafka<br/>4 topics)]
-    end
-    subgraph batch [Batch layer]
-        RAW[(HDFS raw)]
-        CUR[(HDFS curated)]
-        ENR[(HDFS enriched)]
-    end
-    subgraph speed [Speed layer]
-        STR[streaming_pipeline.py]
-    end
-    subgraph serving [Serving layer]
-        HIVE[Hive tables and<br/>batch views<br/>Spark Thrift Server]
-        HBASE[(HBase)]
-    end
-    subgraph ml [Machine learning]
-        FEAT[(HDFS features)]
-        TRAIN[train_experiments.py<br/>LR · RF · GBT]
-        MODEL[(HDFS models)]
-    end
-    DASH[Streamlit dashboard<br/>Live · Replay · History]
+![Lambda architecture for maritime risk monitoring](docs/images/architecture.png)
 
-    AIS --> NIFI
-    OM --> NIFI
-    MA --> NIFI
-    NIFI --> KAFKA
-    KAFKA -- raw_ingest.py --> RAW
-    RAW -- curate.py --> CUR
-    CUR -- enrich.py --> ENR
-    ENR --> HIVE
-    KAFKA --> STR
-    STR --> HBASE
-    HBASE -- Live --> DASH
-    ENR -- Replay --> DASH
-    HIVE -- History --> DASH
-    ENR -- features.py --> FEAT
-    FEAT --> TRAIN
-    TRAIN -- finalize_model.py --> MODEL
-```
+## How to run
 
-- **Batch layer:** `raw_ingest.py` copies Kafka to HDFS, `curate.py` cleans it, `enrich.py` adds weather, warnings
-  and risk.
-- **Speed layer:** `streaming_pipeline.py` does the same enrichment on the live stream and writes to HBase.
-- **Serving layer:** HBase for the live map, Hive tables and batch views for History.
-- **ML:** predicts whether a vessel will manoeuvre (speed ±2 kn or course ±20°) in the next 15 minutes.
-
-## Quick start
-
-Requirements: Docker Desktop with at least 12 GB of memory (on Apple Silicon, enable Rosetta emulation) and an
-[AISStream](https://aisstream.io) API key.
+Docker Desktop with at least 14 GB of memory and an [AISStream](https://aisstream.io) API key.
 
 ```bash
-git clone https://github.com/kateqwerty001/maritime-traffic-bigdata.git
-cd maritime-traffic-bigdata
-cp .env.example .env              # set NIFI_USER and NIFI_PASSWORD (12+ characters)
-./scripts/pipeline.sh up          # containers, Spark jobs, batch scheduler
+cp .env.example .env
+./scripts/pipeline.sh setup
 ```
 
-Then start NiFi by hand at <https://localhost:8443/nifi>:
-
-1. First time only: import the four flows from `nifi/` (drag a Process Group onto the canvas, upload the JSON)
-   and set `AISSTREAM_API_KEY` in the `Maritime-Secrets` parameter context.
-2. Right-click the canvas → **Enable all controller services**, then **Start**.
-
-Dashboard: <http://localhost:8501>. Live fills within minutes. Once `./scripts/pipeline.sh status` shows curated
-data, run `./scripts/pipeline.sh batch --all` once to build Replay and History.
-
-## Pipeline commands
-
-| Command | |
-|---|---|
-| `up` / `down` | start / stop everything (data is kept) |
-| `status` | running jobs, newest data per layer, memory |
-| `start` / `stop [job]` | streaming jobs: `raw_ingest`, `curate`, `streaming_pipeline` |
-| `batch [--all]` | `enrich.py` for the last 2 days (or everything), then the Hive scripts |
-| `schedule [stop]` | run `batch` every 6 hours in the background |
-| `logs job` | follow a job's log |
-
-`raw_ingest` runs every 30 min, `curate` every 5 min, `streaming_pipeline` continuously. Memory and frequency can
-be changed with `RAW_MEM`, `CURATE_MEM`, `STREAM_MEM`, `ENRICH_MEM`, `BATCH_EVERY_H`, `BATCH_DAYS`.
+1. NiFi at <https://localhost:8443/nifi> (login from `.env`): first time, import the four flows from `nifi/` and set
+   `AISSTREAM_API_KEY` in the `Maritime-Secrets` parameter context; then **Enable all controller services** and
+   **Start**.
+2. Live layer (stream, risk, model, HBase), once `docker exec namenode hdfs dfsadmin -safemode get` says OFF:
+   ```bash
+   docker exec -d spark sh -c 'cd /opt/spark-jobs/jobs && python3 run_maritime.py --run-id main --allow-retrospective --adopt-existing-archive --with-hbase >> /tmp/run_maritime.log 2>&1'
+   ```
+3. Batch layer (enrich + Hive), first the whole archive, then every 6 hours:
+   ```bash
+   ./scripts/pipeline.sh batch --all
+   ./scripts/pipeline.sh schedule
+   ```
+4. Dashboard: <http://localhost:8501>.
 
 ## Dashboard
 
-**Live:** vessels from HBase, refreshed every 10 s. Click a vessel to see its last 6 hours in yellow.
+Live: vessels from HBase, alerts and latest messages.
 
-![Live view](docs/images/dashboard-live.jpg)
+![Live](docs/images/live.jpg)
 
-![Live view with a vessel track](docs/images/dashboard-live-track.jpg)
+Live, selected vessel: risk now and ahead, manoeuvre prediction, last 6 hours of its track.
 
-**Replay:** the same map for any moment of the archive (top of this page).
+![Live, selected vessel](docs/images/live-vessel.jpg)
 
-**History:** charts from the Hive batch views, per month or for the whole archive.
+Live, filtered by vessel type.
 
-![Vessels by risk status and traffic by hour](docs/images/history-risk-traffic.jpg)
+![Live, vessel type filter](docs/images/live-filter.jpg)
 
-![Behaviour by vessel type in and outside hazards, traffic density](docs/images/history-behaviour.jpg)
+Replay: any moment of the archive, from Hive.
 
-![Wave height at weather stations](docs/images/history-station-weather.jpg)
+![Replay](docs/images/replay.jpg)
+
+History: batch views in Hive.
+
+![History](docs/images/history.jpg)
+
+History: weather at every station, any hour.
+
+![Station weather](docs/images/history-weather.jpg)
 
 ## Rule-based hazard assessment
 
@@ -127,41 +69,10 @@ Risk level 0–3 is the worst of ([`risk.py`](spark/jobs/common/risk.py)):
 
 Status compares now with the projected position 30 and 60 min ahead: *in_hazard* (≥ 2 now, not easing), *approaching_hazard* (≥ 2 ahead), *leaving_hazard* (≥ 2 now and easing below current level), *watch* (≥ 1 now or ahead), *clear*, *no_data* (no wave data / no station within 20 km).
 
-## Data
 
-| Where | What |
-|---|---|
-| HDFS `/datalake/raw`, `curated`, `enriched` | Parquet, partitioned by date `dt` |
-| HBase `vessels_latest` | latest report per vessel |
-| HBase `ais_positions` | all live reports, key `MMSI#reversed_time` |
-| Hive `maritime.*` | external tables over HDFS ([`external_tables.sql`](hive/external_tables.sql)) and batch views ([`batch_views.sql`](hive/batch_views.sql)) |
+## Machine learning model
 
-Query Hive:
-
-```bash
-docker exec -it spark-thrift /opt/spark/bin/beeline -u jdbc:hive2://localhost:10000
-```
-```sql
-SELECT * FROM maritime.behaviour_by_type WHERE month = 'all' AND vessel_category = 'cargo';
-```
-
-## Machine learning
-
-```bash
-docker exec -w /opt/spark-jobs/jobs spark /opt/spark/bin/spark-submit --master 'local[4]' --driver-memory 6g features.py
-docker exec -w /opt/spark-jobs/jobs spark /opt/spark/bin/spark-submit --master 'local[4]' --driver-memory 6g train_experiments.py --allow-retrospective
-```
-
-Compares logistic regression, random forest and GBT. `finalize_model.py` packages the run set in its `RUN_ID`.
-Analysis in [`notebooks/`](notebooks).
-
-## Web interfaces
-
-| | |
-|---|---|
-| Dashboard | <http://localhost:8501> |
-| NiFi | <https://localhost:8443/nifi> |
-| HDFS | <http://localhost:9870> |
-| HBase | <http://localhost:16010> |
-| Spark jobs | <http://localhost:4040> |
-| Hive (JDBC) | `localhost:10000` |
+Predicts whether a moving vessel will manoeuvre (change speed by ≥ 2 kn or course by ≥ 20°) in the next 15 minutes.
+A gradient-boosted tree classifier (Spark MLlib) uses the vessel's last 15 minutes of movement, its type and size,
+the sea state, nearby warnings and the rule-based risk. The streaming job scores every moving vessel every 5 minutes
+and writes the probability to HBase (`vessels_latest`, family `p`), shown in the vessel card on the Live page.
