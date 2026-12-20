@@ -43,6 +43,12 @@ NUMERIC = ["Latitude", "Longitude", "Sog", "Cog", "Length", "wave_height", "wave
            "risk_wave", "risk_current", "risk_alert", "h30_risk_level", "h60_risk_level", "risk_trend",
            "max_active_severity", "hours_to_onset", "n_upcoming_alerts"]
 
+# Manoeuvre model (spark/jobs/streaming/ml_inference.py): latest prediction per vessel, HBase vessels_latest p:json.
+# p:json field -> dashboard column
+PRED_FIELDS = {"manoeuvre_score": "pred_score", "predicted_label": "pred_label", "prediction_time": "pred_time",
+               "model_version": "pred_model", "decision_threshold": "pred_threshold"}
+PRED_STALE_MIN = 15  # older predictions are shown as outdated (the vessel stopped or went silent)
+
 # Rule-based risk levels 0-3 (spark/jobs/common/config.py; the dashboard container does not see the Spark code)
 HIGH_LEVEL = 2  # from this level a position is a hazard
 

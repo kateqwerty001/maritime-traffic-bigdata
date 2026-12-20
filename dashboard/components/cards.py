@@ -3,7 +3,7 @@ Message and alert cards are clickable and select their vessel."""
 import plotly.graph_objects as go
 import streamlit as st
 
-from components import risk
+from components import prediction, risk
 from theme import ALERTING, ALERTS_HEIGHT, DEEP, MSGS_HEIGHT, STATIC, STATUS, esc, fmt, style_chart
 
 
@@ -109,7 +109,7 @@ def vessel_card(snap, key, get_track):
         f'<span class="status-chip c-{v.risk_status}">{label}</span></div>'
         f'<div class="sub">{esc(v.vessel_category)} · MMSI {chosen}</div>'
         f'<div class="stats">{"".join(f"<div><span>{k}</span><b>{val}</b></div>" for k, val in stats)}</div>'
-        f'{risk.risk_block(v)}</div>',
+        f'{risk.risk_block(v)}{prediction.prediction_block(v) if key == "live" else ""}</div>',
         unsafe_allow_html=True)
     t = get_track(chosen)
     fig = go.Figure(go.Scatter(x=t["time_utc"], y=t["Sog"], mode="lines+markers", line=dict(color=DEEP, width=3),

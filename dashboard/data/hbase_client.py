@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 
-from config import COLUMNS, HBASE_HOST, LATEST_TABLE, NUMERIC, POSITIONS_TABLE
+from config import COLUMNS, HBASE_HOST, LATEST_TABLE, NUMERIC, POSITIONS_TABLE, PRED_FIELDS
 
 
 def _connect():
@@ -14,7 +14,10 @@ def _connect():
 
 def _to_frame(records):
     """HBase stores everything as strings: cast types and drop unusable rows."""
-    df = pd.DataFrame(records).reindex(columns=COLUMNS)
+    df = pd.DataFrame(records).reindex(columns=COLUMNS + list(PRED_FIELDS.values()))
+    df["pred_score"] = pd.to_numeric(df["pred_score"], errors="coerce")
+    df["pred_threshold"] = pd.to_numeric(df["pred_threshold"], errors="coerce")
+    df["pred_time"] = pd.to_datetime(df["pred_time"], errors="coerce", format="mixed")
     for c in NUMERIC:
         df[c] = pd.to_numeric(df[c], errors="coerce")
     df["time_utc"] = pd.to_datetime(df["time_utc"], errors="coerce", format="mixed")
@@ -25,13 +28,23 @@ def _to_frame(records):
     return df[keep].drop(columns=["is_vessel", "has_position"])
 
 
+def _record(cells):
+    """Latest report (e:json) plus, if the vessel has one, its latest manoeuvre prediction (p:json)."""
+    rec = json.loads(cells[b"e:json"])
+    if b"p:json" in cells:
+        p = json.loads(cells[b"p:json"])
+        rec.update({ours: p.get(theirs) for theirs, ours in PRED_FIELDS.items()})
+    return rec
+
+
 def get_live_snapshot():
-    """Latest known position of every vessel. None if the streaming job has not created the table yet."""
+    """Latest known position of every vessel, with its latest manoeuvre prediction where there is one.
+    None if the streaming job has not created the table yet."""
     conn = _connect()
     try:
         if LATEST_TABLE.encode() not in conn.tables():
             return None
-        return _to_frame([json.loads(v[b"e:json"]) for _, v in conn.table(LATEST_TABLE).scan() if b"e:json" in v])
+        return _to_frame([_record(v) for _, v in conn.table(LATEST_TABLE).scan() if b"e:json" in v])
     finally:
         conn.close()
 
