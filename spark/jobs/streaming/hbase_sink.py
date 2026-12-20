@@ -12,7 +12,9 @@ from common.hbase_schema import (
 logger = logging.getLogger("hbase_sink")
 
 LATEST_TABLE = "vessels_latest"
-LATEST_FAMILIES = {"e": dict(max_versions=1)}
+LATEST_FAMILIES = {"e": dict(max_versions=1), "p": dict(max_versions=1)}
+PREDICTION_FIELDS = ["manoeuvre_score", "predicted_label", "prediction_time", "target_window_start",
+                     "model_version", "decision_threshold"]
 
 
 def _connect(host, port, timeout_ms=60_000):
@@ -93,6 +95,28 @@ def write_latest(df: DataFrame, columns, host=HBASE_HOST, port=HBASE_THRIFT_PORT
             table = conn.table(LATEST_TABLE)
             for r in rows:
                 table.put(r["_key"].encode("utf-8"), {b"e:json": r["_json"].encode("utf-8")}, timestamp=r["_ts"])
+        finally:
+            conn.close()
+
+    out.foreachPartition(_write_partition)
+
+
+def write_predictions(df: DataFrame, host=HBASE_HOST, port=HBASE_THRIFT_PORT):
+    """Upserts the newest manoeuvre prediction of every vessel into vessels_latest, family p (one JSON cell).
+    The cell timestamp is the prediction time, so an older prediction cannot replace a newer one."""
+    newest = W.partitionBy("MMSI").orderBy(F.col("prediction_time").desc())
+    out = (df.filter(F.col("prediction_status") == "live_scored")
+             .withColumn("_rn", F.row_number().over(newest)).filter("_rn = 1")
+             .select(F.col("MMSI").cast("string").alias("_key"),
+                     F.expr("unix_millis(prediction_time)").alias("_ts"),
+                     F.to_json(F.struct(*[F.col(c).cast("string").alias(c) for c in PREDICTION_FIELDS])).alias("_json")))
+
+    def _write_partition(rows):
+        conn = _connect(host, port)
+        try:
+            table = conn.table(LATEST_TABLE)
+            for r in rows:
+                table.put(r["_key"].encode("utf-8"), {b"p:json": r["_json"].encode("utf-8")}, timestamp=r["_ts"])
         finally:
             conn.close()
 

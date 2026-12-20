@@ -28,7 +28,7 @@ cloudpickle.register_pickle_by_value(streaming)
 cloudpickle.register_pickle_by_value(streaming.transformations)
 cloudpickle.register_pickle_by_value(streaming.hbase_sink)
 
-from streaming.hbase_sink import ensure_table, write_to_hbase
+from streaming.hbase_sink import ensure_table, write_predictions, write_to_hbase
 
 from common.config import ENR, CUR, HDFS, MAX_STATION_KM
 from streaming.ml_inference import StreamingML, validate_id
@@ -369,9 +369,11 @@ def process_positions_batch(pos_batch_df, batch_id: int):
             waiting = spark.read.schema(PENDING_SCHEMA).parquet(path + "/pending")
             if _production_ml:
                 _publish_enriched(spark, path, batch_id)
-            _ml.process(saved, waiting, batch_id)
+            predictions = _ml.process(saved, waiting, batch_id)
             if not _skip_hbase:
                 write_to_hbase(run_model_inference(compute_rolling_features(saved)))
+                if predictions is not None:
+                    write_predictions(predictions)
             return
 
     incoming = pos_batch_df.withColumn("_first_seen", F.lit(now).cast("timestamp"))
@@ -423,13 +425,16 @@ def process_positions_batch(pos_batch_df, batch_id: int):
             (df_enriched.write.mode("append").partitionBy("dt")
                 .option("compression", "snappy")
                 .parquet(SINK_PATH))
+        predictions = None
         if _ml is not None:
-            _ml.process(df_enriched, waiting, batch_id)
+            predictions = _ml.process(df_enriched, waiting, batch_id)
 
         if not _skip_hbase:
             df_features = compute_rolling_features(df_enriched)
             df_predictions = run_model_inference(df_features)
             write_to_hbase(df_predictions)
+            if predictions is not None:
+                write_predictions(predictions)
 
         if not (_isolated_ml or _production_ml):
             _write_pending(spark, batch_id, waiting.select(*[f.name for f in PENDING_SCHEMA.fields]))
