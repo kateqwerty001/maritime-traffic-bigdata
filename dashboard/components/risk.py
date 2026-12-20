@@ -2,7 +2,7 @@
 and the level of each component. Nothing is recomputed."""
 import pandas as pd
 
-from config import HIGH_LEVEL, RISK_LABELS
+from config import HIGH_LEVEL
 from theme import GRAY, LEVEL_COLOURS, esc
 
 
@@ -26,8 +26,9 @@ def is_true(x):
     return x is True or str(x).lower() == "true"
 
 
-def label(lvl):
-    return "unknown" if lvl is None else RISK_LABELS[lvl]
+def num(lvl):
+    """Level as shown on the card: 0-3, or a dash when unknown."""
+    return "—" if lvl is None else str(lvl)
 
 
 def colour(lvl):
@@ -71,32 +72,39 @@ def peak_level(v):
 # ---------------------------------------------------------------- HTML
 def _chip(title, lvl):
     return (f'<div class="rchip" style="border-color:{colour(lvl)};background:{tint(lvl)}"><span>{title}</span>'
-            f'<b>{label(lvl).upper() if lvl is not None else "—"}</b></div>')
+            f'<b>Level {num(lvl)}</b></div>')
 
 
-def _bar(lvl, top):
-    """`top` segments, filled up to the level, in the level's colour."""
-    filled = 0 if lvl is None else lvl
-    return '<span class="rbar">' + "".join(
-        f'<i style="background:{colour(lvl) if k < filled else "#dde3e3"}"></i>' for k in range(top)) + "</span>"
-
-
-# name, what it measures, levels (tooltip); thresholds as in spark/jobs/common/config.py
+# name, levels (tooltip); thresholds as in spark/jobs/common/config.py
 COMPONENTS = {
-    "wave": ("Wave height", "at the nearest weather station",
-             "low < 2.5 m · moderate 2.5–4 m · high 4–6 m · extreme ≥ 6 m; +1 level for a steep, short sea"),
-    "current": ("Sea speed", "speed of the water itself, at the nearest weather station",
-                "low < 3.5 km/h · moderate 3.5–5.5 km/h · high ≥ 5.5 km/h"),
-    "alert": ("Weather alert", "official Meteoalarm alert within 20 km",
-              "minor → low · moderate → moderate · severe → high · extreme → extreme"),
+    "wave": ("Wave height",
+             "0: < 2.5 m · 1: 2.5–4 m · 2: 4–6 m · 3: ≥ 6 m; +1 for a steep, short sea"),
+    "current": ("Sea speed",
+                "0: < 3.5 km/h · 1: 3.5–5.5 km/h · 2: ≥ 5.5 km/h"),
+    "alert": ("Weather alert",
+              "0: none or minor · 1: moderate · 2: severe · 3: extreme"),
 }
 
 
 def _row(key, lvl, main):
-    name, what, levels = COMPONENTS[key]
+    name, levels = COMPONENTS[key]
     return (f'<div class="rrow{" main" if main else ""}" title="{esc(levels)}">'
-            f'<span class="rname">{name}<small>{what}</small></span>{_bar(lvl, 3)}'
-            f'<span class="rlvl" style="color:{colour(lvl)}">{label(lvl)}{" · cause" if main else ""}</span></div>')
+            f'<span class="rname">{name}</span>'
+            f'<span class="rlvl" style="color:{colour(lvl)}">Level {num(lvl)}{" · cause" if main else ""}</span></div>')
+
+
+# the (i) card at the top right of the risk block
+EXPLAINER = (
+    '<span class="rinfo">i<span class="rinfo-card">'
+    '<b>Level 0–3</b>, hazard from 2. Overall = highest component; '
+    '+30/+60 min: same speed and course, conditions now.'
+    '<table><tr><th></th><th>1</th><th>2</th><th>3</th></tr>'
+    '<tr><td>Wave</td><td>2.5 m</td><td>4 m</td><td>6 m</td></tr>'
+    '<tr><td>Sea speed</td><td>3.5 km/h</td><td>5.5 km/h</td><td></td></tr>'
+    '<tr><td>Alert ≤20 km</td><td>moderate</td><td>severe</td><td>extreme</td></tr></table>'
+    '— no station within 20 km'
+    '</span></span>'
+)
 
 
 def risk_block(v):
@@ -110,7 +118,8 @@ def risk_block(v):
         '<div class="risk">'
         f'<div class="rhead"><span class="rtitle">Risk</span>'
         f'{_chip("now", now_level(v))}<span class="rarrow">→</span>{_chip("+30 min", ahead[30])}'
-        f'<span class="rarrow">→</span>{_chip("+60 min", ahead[60])}</div>'
+        f'<span class="rarrow">→</span>{_chip("+60 min", ahead[60])}{EXPLAINER}</div>'
+        + '<div class="rsub">Now, by component</div>'
         + _row("wave", level(v.risk_wave) if weather else None, driver == "wave")
         + _row("current", level(v.risk_current) if weather else None, driver == "current")
         + _row("alert", level(v.risk_alert), driver == "alert")
@@ -119,11 +128,12 @@ def risk_block(v):
 
 
 def alert_badge(v):
-    """Short level text for an alert card: 'HIGH' now, or 'EXTREME in 30 min' ahead."""
+    """Short level text for an alert card: 'Level 2' now, or 'Level 3 in 30 min' ahead."""
     v = _Row(v)
     if v.risk_status == "approaching_hazard":
         h = first_hazard_minutes(v)
         lvl = level(v.risk_level_ahead)
-        return lvl, f"{label(lvl).upper()} in {h} min" if h else label(lvl).upper()
+        return lvl, f"Level {num(lvl)} in {h} min" if h else f"Level {num(lvl)}"
     lvl = level(v.risk_level)
-    return lvl, label(lvl).upper()
+    return lvl, f"Level {num(lvl)}"
+

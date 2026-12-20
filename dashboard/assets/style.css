@@ -33,7 +33,7 @@ html { font-size: 11px; }
 
 /* KPI cards */
 .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
-.kpis .kpi:first-child { grid-column: span 2; }
+.kpis .kpi:first-child, .kpis .kpi:last-child:nth-child(even) { grid-column: span 2; }
 .kpi {
   position: relative; overflow: hidden; border-radius: 14px; padding: 12px 14px 10px 20px;
   background: #f4f6f6; border: 1px solid rgba(7, 27, 44, .08); box-shadow: 0 2px 8px rgba(7, 27, 44, .06);
@@ -150,7 +150,6 @@ html { font-size: 11px; }
 
 /* header: title, view switcher */
 .app-title { font-size: 1.6rem; font-weight: 800; color: #071b2c; line-height: 1.15; white-space: nowrap; }
-.app-sub { font-size: .7rem; color: #1a425a; margin-top: 2px; white-space: nowrap; }
 
 /* alerts box on the right: compact cards */
 [class*="st-key-alerts_"] [data-testid="stVerticalBlock"] { gap: 8px; }
@@ -181,15 +180,25 @@ html { font-size: 11px; }
 .risk .rchip span { font-size: .55rem; color: #1a425a; }
 .risk .rchip b { font-size: .7rem; color: #071b2c; }
 .risk .rarrow { color: #9ba6ad; font-size: .75rem; }
-.risk .rrow { display: grid; grid-template-columns: minmax(0, 1fr) 54px 92px; align-items: center; gap: 6px;
+.risk .rrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px;
   font-size: .7rem; color: #1a425a; padding: 2px 4px; border-radius: 5px; }
 .risk .rrow.main { background: rgba(7, 27, 44, .06); font-weight: 700; }
 .risk .rname { font-weight: 700; color: #071b2c; line-height: 1.2; }
-.risk .rname small { display: block; font-weight: 400; font-size: .6rem; color: #6b7a83; }
 .risk .rrow { cursor: help; }
-.risk .rbar { display: flex; gap: 2px; }
-.risk .rbar i { flex: 1; height: 7px; border-radius: 2px; }
 .risk .rlvl { font-weight: 800; }
+.risk .rsub { font-size: .62rem; font-weight: 800; text-transform: uppercase; color: #1a425a; margin: 2px 0 2px 4px; }
+.risk { position: relative; }
+.risk .rinfo { margin-left: auto; align-self: flex-start; width: 16px; height: 16px; border-radius: 50%;
+  border: 1.5px solid #1a425a; color: #1a425a; font-size: .65rem; font-weight: 800; font-style: italic;
+  font-family: Georgia, serif; display: flex; align-items: center; justify-content: center; cursor: help; }
+.risk .rinfo-card { display: none; position: absolute; left: 6px; right: 6px; top: 30px; z-index: 20;
+  background: #071b2c; color: #ffffff; border-radius: 6px; padding: 6px 8px; font-style: normal;
+  font-family: inherit; font-weight: 400; font-size: .6rem; line-height: 1.35; text-align: left;
+  box-shadow: 0 6px 18px rgba(7, 27, 44, .35); }
+.risk .rinfo:hover .rinfo-card { display: block; }
+.risk .rinfo-card table { margin: 4px 0; border-collapse: collapse; width: 100%; font-size: .58rem; }
+.risk .rinfo-card th, .risk .rinfo-card td { padding: 1px 3px; border-bottom: 1px solid rgba(255, 255, 255, .15);
+  text-align: left; color: #ffffff; background: transparent; }
 
 /* alert feed: risk level badge, leaving-hazard group */
 .alert .lvl { font-size: .66rem; font-weight: 800; color: #ffffff; border-radius: 999px;

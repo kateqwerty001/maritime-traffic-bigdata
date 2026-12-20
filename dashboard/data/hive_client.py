@@ -1,13 +1,14 @@
-"""Serving layer for the History view: the batch views of hive/batch_views.sql, queried through the Spark Thrift
-Server (HiveServer2 protocol). The functions return the same frames as their hdfs_client counterparts, which
-remain the fallback when Hive is not reachable."""
+"""Serving layer of the batch side, queried through the Spark Thrift Server (HiveServer2 protocol): the only source
+of the Replay and History views (Live reads HBase). Replay reads the external table enriched_positions
+(hive/external_tables.sql), History the batch views (hive/batch_views.sql). There is no other source: if Hive
+does not answer, these views say so."""
 import socket
 
 import pandas as pd
 import streamlit as st
 from pyhive import hive
 
-from config import HIVE_DB, HIVE_HOST, HIVE_PORT, WX_FIXED_RANGE, WX_VARS
+from config import COLUMNS, HIVE_DB, HIVE_HOST, HIVE_PORT, NUMERIC, WX_FIXED_RANGE, WX_VARS
 
 TTL = "10m"  # rebuilt batch views reach the dashboard within this time, no restart needed
 
@@ -40,6 +41,72 @@ def ready():
         return False
 
 
+# ---------------------------------------------------------------- archive positions (Replay, header)
+SNAP_COLS = [c for c in COLUMNS if c not in ("is_vessel", "has_position")]
+ALERTING_SQL = "('in_hazard', 'approaching_hazard')"
+
+
+def _ts(t):
+    return pd.Timestamp(t).strftime("%Y-%m-%d %H:%M:%S.%f")
+
+
+def _positions(df):
+    """Column names as in config.COLUMNS, types as the views expect."""
+    names = {c.lower(): c for c in SNAP_COLS}
+    df = df.rename(columns=lambda c: names.get(c.lower(), c))
+    df["time_utc"] = pd.to_datetime(df["time_utc"]).astype("datetime64[ns]")
+    df = _numeric(df, [c for c in NUMERIC if c in df.columns])
+    if "ShipName" in df.columns:
+        df["ShipName"] = df["ShipName"].fillna(df["MMSI"])
+    if "vessel_category" in df.columns:
+        df["vessel_category"] = df["vessel_category"].fillna("unknown")
+    return df
+
+
+def _between(t, minutes):
+    """WHERE part for reports in (t - minutes, t], with partition pruning on dt (the event date)."""
+    lo, hi = pd.Timestamp(t) - pd.Timedelta(minutes=minutes), pd.Timestamp(t)
+    return ("dt BETWEEN CAST(%(dlo)s AS DATE) AND CAST(%(dhi)s AS DATE) AND is_vessel AND has_position "
+            "AND time_utc > CAST(%(lo)s AS TIMESTAMP) AND time_utc <= CAST(%(hi)s AS TIMESTAMP)",
+            {"dlo": lo.strftime("%Y-%m-%d"), "dhi": hi.strftime("%Y-%m-%d"), "lo": _ts(lo), "hi": _ts(hi)})
+
+
+@st.cache_data(ttl=TTL, show_spinner="Querying Hive...")
+def get_archive_info():
+    """First and last report, vessel types, and the hour with most vessels in or approaching a hazard
+    (where Replay opens). None if the archive is empty."""
+    r = _query("SELECT min(time_utc) AS lo, max(time_utc) AS hi FROM positions_clean").iloc[0]
+    if r["lo"] is None:
+        return None
+    types = _query("SELECT DISTINCT vessel_category FROM positions_clean WHERE vessel_category IS NOT NULL "
+                   "ORDER BY vessel_category")["vessel_category"].tolist()
+    busy = _query("SELECT date_trunc('HOUR', time_utc) AS h, COUNT(*) AS n FROM positions_clean "
+                  f"WHERE risk_status IN {ALERTING_SQL} GROUP BY 1 ORDER BY n DESC LIMIT 1")
+    hi = pd.Timestamp(r["hi"])
+    return {"first": pd.Timestamp(r["lo"]), "last": hi, "vessel_types": types,
+            "start": pd.Timestamp(busy["h"].iloc[0]) if len(busy) else hi.floor("h")}
+
+
+@st.cache_data(ttl=TTL, show_spinner="Querying Hive...")
+def get_snapshot(t, window_min):
+    """Latest report of every vessel heard from in (t - window, t]."""
+    where, p = _between(t, window_min)
+    df = _query(f"SELECT {', '.join(SNAP_COLS)} FROM ("
+                f"SELECT {', '.join(SNAP_COLS)}, ROW_NUMBER() OVER (PARTITION BY MMSI ORDER BY time_utc DESC) AS rn "
+                f"FROM enriched_positions WHERE {where}) t WHERE rn = 1", p)
+    return _positions(df)
+
+
+@st.cache_data(ttl=TTL, show_spinner=False)
+def get_track(mmsi, t, hours):
+    """Reports of one vessel in the `hours` before t, oldest first."""
+    where, p = _between(t, hours * 60)
+    df = _query(f"SELECT time_utc, Latitude, Longitude, Sog, Cog FROM enriched_positions "
+                f"WHERE {where} AND MMSI = %(m)s ORDER BY time_utc", {**p, "m": str(mmsi)})
+    return _positions(df).drop_duplicates("time_utc")
+
+
+# ---------------------------------------------------------------- History batch views
 @st.cache_data(ttl=TTL, show_spinner=False)
 def get_months():
     """Months present in the batch views, newest first, as 'YYYY-MM'."""

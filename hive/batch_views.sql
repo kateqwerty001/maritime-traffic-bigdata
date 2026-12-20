@@ -12,13 +12,21 @@ FROM (
 WHERE rn = 1;
 
 
--- "Vessels by risk status, per day": distinct vessels per day and risk status.
+-- "Vessels by worst risk status, per day": every vessel counted once per day, under the worst status it had
+-- that day (in_hazard > leaving_hazard > approaching_hazard > watch > clear > no_data), so a bar = vessels seen.
 DROP TABLE IF EXISTS maritime.daily_risk_status;
 CREATE TABLE maritime.daily_risk_status USING PARQUET AS
-SELECT month, to_date(time_utc) AS day, risk_status, COUNT(DISTINCT MMSI) AS vessels
-FROM maritime.positions_clean
-WHERE risk_status IS NOT NULL
-GROUP BY month, to_date(time_utc), risk_status;
+SELECT month, day, risk_status, COUNT(*) AS vessels
+FROM (
+    SELECT month, to_date(time_utc) AS day, MMSI,
+           min_by(risk_status, CASE risk_status WHEN 'in_hazard' THEN 1 WHEN 'leaving_hazard' THEN 2
+                                                WHEN 'approaching_hazard' THEN 3 WHEN 'watch' THEN 4
+                                                WHEN 'clear' THEN 5 ELSE 6 END) AS risk_status
+    FROM maritime.positions_clean
+    WHERE risk_status IS NOT NULL
+    GROUP BY month, to_date(time_utc), MMSI
+) t
+GROUP BY month, day, risk_status;
 
 
 -- "Traffic by hour of day": distinct vessels in every clock hour. The chart averages them by hour_of_day.

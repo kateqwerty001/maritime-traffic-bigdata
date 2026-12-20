@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from config import WX_VARS
-from data import hdfs_client, hive_client
+from data import hive_client
 from theme import DEEP, DRAW_ORDER, GRAY, NAVY, PLOT, STATIC, STATUS, TEAL, frozen, mapbox, style_chart
 
 MIN_REPORTS = 30  # behaviour groups with fewer reports are hidden
@@ -22,14 +22,13 @@ WX_SCALES = {     # colour scale kind (config.WX_VARS) -> Plotly colour scale
 }
 
 
-def show(positions):
-    # batch views in Hive (serving layer); if Hive is down, the same figures are computed from the HDFS archive
-    src = hive_client if hive_client.ready() else hdfs_client
-    if src is hdfs_client:
-        if positions is None:
-            st.info("No history yet. Run enrich.py, hive/external_tables.sql and hive/batch_views.sql.")
-            return
-        st.caption("Hive is not reachable: figures are computed from the HDFS archive.")
+def show():
+    # batch views in Hive (serving layer), the only source of this view
+    if not hive_client.ready():
+        st.error("Hive is not reachable or the batch views are missing. Start spark-thrift and run "
+                 "hive/external_tables.sql and hive/batch_views.sql.")
+        return
+    src = hive_client
     with st.columns([1, 2.5])[0]:
         month = st.selectbox("Month", [None] + src.get_months(), key="hist_month",
                              format_func=lambda m: "All months" if m is None else pd.Timestamp(m + "-01").strftime("%B %Y"))
@@ -54,7 +53,8 @@ def _risk_by_day(daily):
     fig = px.bar(daily, x="day", y="vessels", color="status", barmode="stack",
                  color_discrete_map={l: c for l, c in STATUS.values()},
                  category_orders={"status": [STATUS[s][0] for s in reversed(DRAW_ORDER)]},
-                 labels={"day": "", "vessels": "Unique vessels"}, title="Vessels by risk status, per day")
+                 labels={"day": "", "vessels": "Vessels"},
+                 title="Vessels by worst risk status of the day")
     fig.update_xaxes(tickformat="%d %b", dtick="D1" if daily["day"].nunique() <= 31 else None)
     st.plotly_chart(frozen(style_chart(fig, CHART_H)), use_container_width=True, config=STATIC)
 
