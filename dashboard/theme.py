@@ -17,6 +17,7 @@ STATUS = {  # risk_status -> (label, colour)
 }
 DRAW_ORDER = ["no_data", "clear", "leaving_hazard", "watch", "approaching_hazard", "in_hazard"]  # hazards on top
 ALERTING = ["in_hazard", "approaching_hazard"]
+LEVEL_COLOURS = ["#3f9e7d", "#e9c46a", "#e8893a", "#d1495b"]  # risk level 0-3: low, moderate, high, extreme
 
 # ---------------------------------------------------------------- palette
 NAVY, DEEP, TEAL, LIGHT, GRAY = "#071b2c", "#1a425a", "#6fb3c1", "#e1e6e5", "#9ba6ad"

@@ -3,6 +3,7 @@ Message and alert cards are clickable and select their vessel."""
 import plotly.graph_objects as go
 import streamlit as st
 
+from components import risk
 from theme import ALERTING, ALERTS_HEIGHT, DEEP, MSGS_HEIGHT, STATIC, STATUS, esc, fmt, style_chart
 
 
@@ -40,24 +41,49 @@ def message_feed(snap, key, n=30):
                 key, r.MMSI, f"msg{i}")
 
 
+def _sorted_alerts(df):
+    """Worst level first (now or ahead), then vessels already in a hazard, then the newest report."""
+    return (df.assign(_peak=[risk.peak_level(r) for r in df.itertuples()],
+                      _now=(df["risk_status"] == "in_hazard").astype(int))
+              .sort_values(["_peak", "_now", "time_utc"], ascending=False)
+              .drop(columns=["_peak", "_now"]))
+
+
+def _alert_card(r, key, card_id, muted=False):
+    status, _ = STATUS[r.risk_status]
+    lvl, badge = risk.alert_badge(r)
+    if r.risk_status == "approaching_hazard":
+        cause = ""  # the stored driver describes the current position, not the hazard ahead
+    else:
+        cause = f" · cause: {esc(r.risk_driver)}" if isinstance(r.risk_driver, str) else ""
+    _clickable(
+        f'<div class="alert c-{r.risk_status}{" muted" if muted else ""}"><div class="top">'
+        f'<span class="pill">{status.upper()}</span>'
+        f'<span class="lvl" style="background:{risk.colour(lvl)}">{esc(badge)}</span>'
+        f'<span class="time">{r.time_utc:%H:%M} UTC</span></div>'
+        f'<div class="ship">{esc(r.ShipName)}</div>'
+        f'<div class="meta">{esc(r.vessel_category)} · waves {fmt(r.wave_height, "m")}{cause}</div></div>',
+        key, r.MMSI, card_id)
+
+
 def alert_feed(snap, key):
-    """Vessels in or approaching a hazard, worst first, in a compact scrolling box."""
-    alerts = snap[snap["risk_status"].isin(ALERTING)].sort_values(["risk_status", "time_utc"], ascending=False)
+    """Vessels in or approaching a hazard, worst level first, then vessels leaving one (still in it, easing)."""
+    alerts = _sorted_alerts(snap[snap["risk_status"].isin(ALERTING)])
+    leaving = _sorted_alerts(snap[snap["risk_status"] == "leaving_hazard"])
     st.markdown(f'<div class="feed-title">Alerts · {len(alerts)}</div>', unsafe_allow_html=True)
     if alerts.empty:
         st.markdown('<div class="calm">Calm seas<br><small>No vessels in or approaching a hazard</small></div>',
                     unsafe_allow_html=True)
+    if alerts.empty and leaving.empty:
         return
     with st.container(height=ALERTS_HEIGHT, key=f"alerts_{key}"):
         for i, r in enumerate(alerts.head(40).itertuples()):
-            label, _ = STATUS[r.risk_status]
-            cause = f" · cause: {esc(r.risk_driver)}" if isinstance(r.risk_driver, str) else ""
-            _clickable(
-                f'<div class="alert c-{r.risk_status}"><div class="top"><span class="pill">{label.upper()}</span>'
-                f'<span class="time">{r.time_utc:%H:%M} UTC</span></div>'
-                f'<div class="ship">{esc(r.ShipName)}</div>'
-                f'<div class="meta">{esc(r.vessel_category)} · waves {fmt(r.wave_height, "m")}{cause}</div></div>',
-                key, r.MMSI, f"al{i}")
+            _alert_card(r, key, f"al{i}")
+        if len(leaving):
+            st.markdown(f'<div class="feed-sub">Leaving hazard · {len(leaving)}'
+                        '<span class="hint">still in it, easing ahead</span></div>', unsafe_allow_html=True)
+            for i, r in enumerate(leaving.head(20).itertuples()):
+                _alert_card(r, key, f"lv{i}", muted=True)
 
 
 def vessel_card(snap, key, get_track):
@@ -76,14 +102,14 @@ def vessel_card(snap, key, get_track):
         return None
     v = snap[snap["MMSI"] == chosen].iloc[0]
     label, _ = STATUS[v.risk_status]
-    alert = v.alert_status if isinstance(v.alert_status, str) else "none"
     stats = [("Speed", fmt(v.Sog, "kn")), ("Course", fmt(v.Cog, "°", 0)),
              ("Waves", fmt(v.wave_height, "m")), ("Current", fmt(v.ocean_current_velocity, "km/h"))]
     st.markdown(
         f'<div class="vcard c-{v.risk_status}"><div class="top"><span class="name">{esc(v.ShipName)}</span>'
         f'<span class="status-chip c-{v.risk_status}">{label}</span></div>'
-        f'<div class="sub">{esc(v.vessel_category)} · MMSI {chosen} · weather alert: {esc(alert)}</div>'
-        f'<div class="stats">{"".join(f"<div><span>{k}</span><b>{val}</b></div>" for k, val in stats)}</div></div>',
+        f'<div class="sub">{esc(v.vessel_category)} · MMSI {chosen}</div>'
+        f'<div class="stats">{"".join(f"<div><span>{k}</span><b>{val}</b></div>" for k, val in stats)}</div>'
+        f'{risk.risk_block(v)}</div>',
         unsafe_allow_html=True)
     t = get_track(chosen)
     fig = go.Figure(go.Scatter(x=t["time_utc"], y=t["Sog"], mode="lines+markers", line=dict(color=DEEP, width=3),

@@ -42,9 +42,18 @@ COLUMNS = [
     "wave_height", "wave_period", "ocean_current_velocity",
     "alert_status", "active_alert_events", "dist_to_active_alert_km",
     "risk_level", "risk_level_ahead", "risk_driver", "risk_known", "risk_status",
+    # risk breakdown (vessel card, alert feed)
+    "risk_wave", "risk_current", "risk_alert", "h30_risk_level", "h60_risk_level", "h30_risk_known",
+    "h60_risk_known", "risk_trend", "risk_ahead_known", "max_active_severity", "hours_to_onset", "n_upcoming_alerts",
 ]
 NUMERIC = ["Latitude", "Longitude", "Sog", "Cog", "Length", "wave_height", "wave_period", "ocean_current_velocity",
-           "dist_to_active_alert_km", "risk_level", "risk_level_ahead"]
+           "dist_to_active_alert_km", "risk_level", "risk_level_ahead",
+           "risk_wave", "risk_current", "risk_alert", "h30_risk_level", "h60_risk_level", "risk_trend",
+           "max_active_severity", "hours_to_onset", "n_upcoming_alerts"]
+
+# Rule-based risk levels (spark/jobs/common/config.py; the dashboard container does not see the Spark code)
+RISK_LABELS = ["low", "moderate", "high", "extreme"]
+HIGH_LEVEL = 2  # from this level a position is a hazard
 
 # Vessel types offered in the filter before any data is loaded
 DEFAULT_VESSEL_TYPES = ["cargo", "tanker", "passenger", "fishing", "tug", "sailing", "pleasure", "high_speed",
