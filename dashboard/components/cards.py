@@ -103,7 +103,7 @@ def vessel_card(snap, key, get_track):
     v = snap[snap["MMSI"] == chosen].iloc[0]
     label, _ = STATUS[v.risk_status]
     stats = [("Speed", fmt(v.Sog, "kn")), ("Course", fmt(v.Cog, "°", 0)),
-             ("Waves", fmt(v.wave_height, "m")), ("Current", fmt(v.ocean_current_velocity, "km/h"))]
+             ("Waves", fmt(v.wave_height, "m")), ("Sea speed", fmt(v.ocean_current_velocity, "km/h"))]
     st.markdown(
         f'<div class="vcard c-{v.risk_status}"><div class="top"><span class="name">{esc(v.ShipName)}</span>'
         f'<span class="status-chip c-{v.risk_status}">{label}</span></div>'

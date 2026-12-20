@@ -181,11 +181,12 @@ html { font-size: 11px; }
 .risk .rchip span { font-size: .55rem; color: #1a425a; }
 .risk .rchip b { font-size: .7rem; color: #071b2c; }
 .risk .rarrow { color: #9ba6ad; font-size: .75rem; }
-.risk .rtrend { margin-left: auto; font-size: .7rem; font-weight: 700; color: #1a425a; white-space: nowrap; }
-.risk .rrow { display: grid; grid-template-columns: 60px 54px 1fr; align-items: center; gap: 6px;
+.risk .rrow { display: grid; grid-template-columns: minmax(0, 1fr) 54px 92px; align-items: center; gap: 6px;
   font-size: .7rem; color: #1a425a; padding: 2px 4px; border-radius: 5px; }
 .risk .rrow.main { background: rgba(7, 27, 44, .06); font-weight: 700; }
-.risk .rname { font-weight: 700; color: #071b2c; }
+.risk .rname { font-weight: 700; color: #071b2c; line-height: 1.2; }
+.risk .rname small { display: block; font-weight: 400; font-size: .6rem; color: #6b7a83; }
+.risk .rrow { cursor: help; }
 .risk .rbar { display: flex; gap: 2px; }
 .risk .rbar i { flex: 1; height: 7px; border-radius: 2px; }
 .risk .rlvl { font-weight: 800; }

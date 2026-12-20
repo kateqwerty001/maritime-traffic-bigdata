@@ -1,9 +1,9 @@
 """Shows the stored rule-based risk of one report (spark/jobs/common/risk.py): level now and ahead,
-the trend, and the level of each component. Nothing is recomputed."""
+and the level of each component. Nothing is recomputed."""
 import pandas as pd
 
 from config import HIGH_LEVEL, RISK_LABELS
-from theme import GRAY, LEVEL_COLOURS
+from theme import GRAY, LEVEL_COLOURS, esc
 
 
 # ---------------------------------------------------------------- reading values (HBase gives strings, Parquet types)
@@ -81,29 +81,39 @@ def _bar(lvl, top):
         f'<i style="background:{colour(lvl) if k < filled else "#dde3e3"}"></i>' for k in range(top)) + "</span>"
 
 
-def _row(name, lvl, main):
-    return (f'<div class="rrow{" main" if main else ""}"><span class="rname">{name}</span>{_bar(lvl, 3)}'
-            f'<span class="rlvl" style="color:{colour(lvl)}">{label(lvl)}</span></div>')
+# name, what it measures, levels (tooltip); thresholds as in spark/jobs/common/config.py
+COMPONENTS = {
+    "wave": ("Wave height", "at the nearest weather station",
+             "low < 2.5 m · moderate 2.5–4 m · high 4–6 m · extreme ≥ 6 m; +1 level for a steep, short sea"),
+    "current": ("Sea speed", "speed of the water itself, at the nearest weather station",
+                "low < 3.5 km/h · moderate 3.5–5.5 km/h · high ≥ 5.5 km/h"),
+    "alert": ("Weather alert", "official Meteoalarm alert within 20 km",
+              "minor → low · moderate → moderate · severe → high · extreme → extreme"),
+}
+
+
+def _row(key, lvl, main):
+    name, what, levels = COMPONENTS[key]
+    return (f'<div class="rrow{" main" if main else ""}" title="{esc(levels)}">'
+            f'<span class="rname">{name}<small>{what}</small></span>{_bar(lvl, 3)}'
+            f'<span class="rlvl" style="color:{colour(lvl)}">{label(lvl)}{" · cause" if main else ""}</span></div>')
 
 
 def risk_block(v):
-    """HTML block for the vessel card: level now and ahead, trend, and the level of each component.
+    """HTML block for the vessel card: level now and ahead, and the level of each component.
     Wave and current are unknown without weather (stored as 0 then)."""
     v = _Row(v)
     ahead = ahead_levels(v)
-    trend = level(v.risk_trend)
-    arrow = ("ahead unknown" if not is_true(v.risk_ahead_known)
-             else {1: "↗ worsening", -1: "↘ easing"}.get(trend, "→ steady"))
     driver = v.risk_driver if isinstance(v.risk_driver, str) else None
     weather = is_true(v.risk_known)
     return (
         '<div class="risk">'
         f'<div class="rhead"><span class="rtitle">Risk</span>'
         f'{_chip("now", now_level(v))}<span class="rarrow">→</span>{_chip("+30 min", ahead[30])}'
-        f'<span class="rarrow">→</span>{_chip("+60 min", ahead[60])}<span class="rtrend">{arrow}</span></div>'
-        + _row("Wave", level(v.risk_wave) if weather else None, driver == "wave")
-        + _row("Current", level(v.risk_current) if weather else None, driver == "current")
-        + _row("Alert", level(v.risk_alert), driver == "alert")
+        f'<span class="rarrow">→</span>{_chip("+60 min", ahead[60])}</div>'
+        + _row("wave", level(v.risk_wave) if weather else None, driver == "wave")
+        + _row("current", level(v.risk_current) if weather else None, driver == "current")
+        + _row("alert", level(v.risk_alert), driver == "alert")
         + '</div>'
     )
 
