@@ -208,7 +208,6 @@ html { font-size: 11px; }
 .risk.pred .pbar span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; }
 .risk.pred .pbar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #071b2c;
   transform: translateX(-1px); cursor: help; }
-.risk.pred .pmeta { font-size: .6rem; color: #1a425a; padding: 3px 4px 0; }
 .risk.pred .pnone { font-size: .7rem; color: #9ba6ad; padding: 0 4px; }
 .risk.pred.old .prow b { color: #9ba6ad; }
 

@@ -2,7 +2,7 @@
 import pandas as pd
 
 from config import PRED_STALE_MIN
-from theme import GRAY, LEVEL_COLOURS, esc
+from theme import GRAY, LEVEL_COLOURS
 
 LIKELY, UNLIKELY = LEVEL_COLOURS[2], "#6f9c8d"
 
@@ -35,13 +35,9 @@ def prediction_block(v):
     old = age is None or age > pd.Timedelta(minutes=PRED_STALE_MIN)
     likely = score >= thr
     c = GRAY if old else (LIKELY if likely else UNLIKELY)
-    when = f"forecast {t:%H:%M} UTC" if age is not None else "forecast time unknown"
-    model = getattr(v, "pred_model", None)
-    meta = when + (f" · {esc(model)}" if isinstance(model, str) else "") + (" · outdated" if old else "")
     return (
         f'<div class="risk pred{" old" if old else ""}">{head}'
         f'<div class="prow"><b style="color:{c}">{"Likely" if likely else "Unlikely"} · {score:.0%}</b>'
         f'<span class="pbar"><span style="width:{score:.0%};background:{c}"></span>'
-        f'<i style="left:{thr:.0%}" title="threshold {thr:.0%}"></i></span></div>'
-        f'<div class="pmeta">{meta}</div></div>'
+        f'<i style="left:{thr:.0%}" title="threshold {thr:.0%}"></i></span></div></div>'
     )
